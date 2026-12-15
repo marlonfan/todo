@@ -27,8 +27,13 @@ func TestFilterAndSortAndCounts(t *testing.T) {
 	}
 
 	counts := Counts(tasks, now, loc)
-	if counts.Today != 2 || counts.Overdue != 1 || counts.Inbox != 1 || counts.Upcoming != 3 || counts.All != 5 || counts.Completed != 1 {
+	// Inbox = every pending uncategorized task, dated or not (web/macOS parity).
+	if counts.Today != 2 || counts.Overdue != 1 || counts.Inbox != 4 || counts.Upcoming != 3 || counts.All != 5 || counts.Completed != 1 {
 		t.Fatalf("unexpected counts: %+v", counts)
+	}
+	inbox := FilterAndSort(tasks, FilterInbox, 0, "", now, loc)
+	if len(inbox) != 4 || !containsTask(inbox, 1) || !containsTask(inbox, 3) || containsTask(inbox, 2) {
+		t.Fatalf("inbox must keep dated uncategorized tasks and drop filed ones, got %+v", inbox)
 	}
 	if counts.Category[1] != 1 {
 		t.Fatalf("expected category 1 count = 1, got %d", counts.Category[1])
@@ -138,5 +143,53 @@ func TestProjectTasksHidesEndedOrDeletedRecurringSeriesWithoutNextOccurrence(t *
 	skipped := FilterAndSort(projected, FilterSkipped, 0, "", now, loc)
 	if len(skipped) != 1 || skipped[0].ID != 101 || skipped[0].InstanceID != "101_20261111" {
 		t.Fatalf("expected skipped history occurrence for 101, got %+v", skipped)
+	}
+}
+
+func containsTask(list []api.Task, id int64) bool {
+	for _, task := range list {
+		if task.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+func TestPriorityUsesServerScale(t *testing.T) {
+	for _, tc := range []struct {
+		in    int
+		label string
+		norm  int
+	}{{1, "高", 1}, {3, "高", 1}, {2, "高", 1}, {0, "普通", 0}, {-1, "低", -1}} {
+		if got := PriorityLabel(tc.in); got != tc.label {
+			t.Errorf("PriorityLabel(%d) = %q, want %q", tc.in, got, tc.label)
+		}
+		if got := NormalizePriority(tc.in); got != tc.norm {
+			t.Errorf("NormalizePriority(%d) = %d, want %d", tc.in, got, tc.norm)
+		}
+	}
+}
+
+func TestOverdueIsDayBasedLikeOtherClients(t *testing.T) {
+	loc := time.FixedZone("CST", 8*3600)
+	now := time.Date(2026, 12, 15, 21, 30, 0, 0, loc)
+	earlierToday := time.Date(2026, 12, 15, 15, 0, 0, 0, loc)
+	yesterday := time.Date(2026, 12, 14, 23, 0, 0, 0, loc)
+	if IsOverdue(api.Task{Status: "pending", StartTime: &earlierToday}, now, loc) {
+		t.Fatal("a task due earlier today is not overdue")
+	}
+	if !IsOverdue(api.Task{Status: "pending", StartTime: &yesterday}, now, loc) {
+		t.Fatal("a task due yesterday is overdue")
+	}
+}
+
+func TestEffectiveDatePrefersStartLikeOtherClients(t *testing.T) {
+	start := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
+	due := time.Date(2026, 12, 18, 18, 0, 0, 0, time.UTC)
+	if got := EffectiveDate(api.Task{StartTime: &start, DueDate: &due}); got == nil || !got.Equal(start) {
+		t.Fatalf("a task's day is its start when it has one, got %v", got)
+	}
+	if got := EffectiveDate(api.Task{DueDate: &due}); got == nil || !got.Equal(due) {
+		t.Fatalf("without a start the due date counts, got %v", got)
 	}
 }

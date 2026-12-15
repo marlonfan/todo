@@ -166,7 +166,7 @@ func RecurrenceSummary(r *RecurrenceRule, endDate *time.Time, loc *time.Location
 type ParsedTask struct {
 	Title             string
 	Description       string
-	Priority          int // 0=无, 1=低, 2=中, 3=高
+	Priority          int // backend scale: -1=低, 0=普通, 1=高
 	AllDay            bool
 	StartTime         *time.Time
 	EndTime           *time.Time
@@ -174,6 +174,21 @@ type ParsedTask struct {
 	CategoryIDs       []int64
 	RecurrenceRule    *RecurrenceRule
 	RecurrenceEndDate *time.Time
+}
+
+// AskLLM sends a general system+user prompt to the configured OpenAI- or Anthropic-compatible model.
+func AskLLM(ctx context.Context, aiCfg api.AIConfig, systemPrompt, userPrompt string) (string, error) {
+	cfg := aiCfg.Normalized()
+	if !cfg.Ready() {
+		return "", errors.New("尚未配置大模型，请前往「我的 → 大模型任务解析」配置或同步服务器 AI 设置")
+	}
+	if strings.TrimSpace(systemPrompt) == "" {
+		systemPrompt = "你是一个高效、简洁的中文个人效率与待办助手。"
+	}
+	if cfg.Protocol == api.AIProtocolAnthropic {
+		return callAnthropicJSON(ctx, cfg, systemPrompt, userPrompt)
+	}
+	return callOpenAIJSON(ctx, cfg, systemPrompt, userPrompt)
 }
 
 // ParseTasksWithLLM calls the configured OpenAI- or Anthropic-compatible LLM to
@@ -491,12 +506,7 @@ func decodeParsedTasks(raw string, categories []api.Category, loc *time.Location
 		if title == "" {
 			continue
 		}
-		prio := item.Priority
-		if prio < 0 {
-			prio = 0
-		} else if prio > 3 {
-			prio = 3
-		}
+		prio := BackendPriority(item.Priority)
 		catIDs := make([]int64, 0, len(item.CategoryIDs))
 		for _, id := range item.CategoryIDs {
 			if validCats[id] && !slices.Contains(catIDs, id) {
@@ -633,4 +643,18 @@ func parseFlexibleTime(raw *string, loc *time.Location, endOfDayIfDateOnly bool)
 		}
 	}
 	return nil
+}
+
+// BackendPriority maps the LLM's 0–3 answer (0=无, 1=低, 2=中, 3=高) onto the
+// server's scale shared by every client: -1=低, 0=普通, 1=高. The server has
+// no separate "中", so 中 and 无 both become 普通.
+func BackendPriority(llm int) int {
+	switch {
+	case llm >= 3:
+		return 1
+	case llm == 1:
+		return -1
+	default:
+		return 0
+	}
 }

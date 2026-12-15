@@ -101,23 +101,23 @@ func warmMobileShell(cx *core.Scope, state *AppState) core.Node {
 			content: func(cx *core.Scope) core.Node { return tasksTab(cx, state) },
 		},
 		{
-			text:    "分类",
-			icon:    lucide.Folder,
-			testID:  "tab-categories",
-			content: func(cx *core.Scope) core.Node { return categoriesTab(cx, state) },
+			text:    "日历",
+			icon:    lucide.Calendar,
+			testID:  "tab-calendar",
+			content: func(cx *core.Scope) core.Node { return calendarTab(cx, state) },
 		},
 		{
-			text:    "同步",
-			icon:    lucide.Cloud,
-			testID:  "tab-sync",
-			badge:   state.PendingCount,
-			danger:  func() bool { return state.ConflictCount() > 0 },
-			content: func(cx *core.Scope) core.Node { return syncTab(cx, state) },
+			text:    "AI",
+			icon:    lucide.Sparkles,
+			testID:  "tab-prompts",
+			content: func(cx *core.Scope) core.Node { return promptsTab(cx, state) },
 		},
 		{
 			text:    "我的",
 			icon:    lucide.User,
 			testID:  "tab-settings",
+			badge:   state.PendingCount,
+			danger:  func() bool { return state.ConflictCount() > 0 },
 			content: func(cx *core.Scope) core.Node { return settingsTab(cx, state) },
 		},
 	}
@@ -162,7 +162,7 @@ func warmMobileShell(cx *core.Scope, state *AppState) core.Node {
 		})
 	}
 
-	// Compact warm-editorial bottom tab bar (52pt + system gesture safe area)
+	// Compact V5 full-bleed bottom tab bar (48pt + system gesture safe area)
 	tabNodes := make([]core.Node, 0, len(tabs))
 	for i, tab := range tabs {
 		idx := i
@@ -184,21 +184,21 @@ func warmMobileShell(cx *core.Scope, state *AppState) core.Node {
 				FlexGrow:       1,
 				FlexBasis:      core.Pt(0),
 				MinWidth:       core.Pt(0),
-				Height:         core.Pt(50),
+				Height:         core.Pt(48),
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
 				Gap:            2,
 				Padding:        core.Edges{Top: 4, Bottom: 4},
 			},
 			Children: []core.Node{
-				// Subtle top warm terracotta hairline pill indicator on active tab
+				// Subtle top Tech Blue hairline indicator on active tab
 				core.View{
 					Style: core.Style{
 						Position:     core.Absolute,
 						Top:          core.Pt(0),
-						Width:        core.Pt(20),
-						Height:       core.Pt(2.5),
-						CornerRadius: 2,
+						Width:        core.Pt(24),
+						Height:       core.Pt(2),
+						CornerRadius: 1,
 					},
 					StyleFunc: func() core.Style {
 						if active() {
@@ -266,13 +266,13 @@ func warmMobileShell(cx *core.Scope, state *AppState) core.Node {
 		Style: core.Style{
 			Direction:  core.Row,
 			Borders:    core.Edges{Top: 1},
-			Padding:    core.Symmetric(0, 6),
+			Padding:    core.Symmetric(0, 4),
 			PaddingEnv: core.EnvEdges{Right: core.EnvSafeArea, Bottom: core.EnvSafeArea, Left: core.EnvSafeArea},
 		},
 		StyleFunc: func() core.Style {
-			bg := colors.Surface()
+			bg := colors.Background()
 			if cx.Dark() {
-				bg = colors.Inset()
+				bg = colors.Surface()
 			}
 			s := core.Style{
 				Background:   bg,

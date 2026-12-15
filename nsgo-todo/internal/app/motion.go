@@ -42,6 +42,7 @@ func celebrationBurst(cx *core.Scope, progress func() float64) core.Node {
 					}
 
 					accent := colors.Accent()
+					sky := aiAccentColor(cx)
 					warn := colors.Warn()
 					up := colors.Up()
 
@@ -55,8 +56,8 @@ func celebrationBurst(cx *core.Scope, progress func() float64) core.Node {
 					d.Stroke()
 					d.Restore()
 
-					// 8 warm editorial confetti particles
-					palette := []core.Color{accent, warn, up, accent, warn, accent, up, warn}
+					// 8 Tech Blue / Sky Blue / Emerald / Amber confetti particles
+					palette := []core.Color{accent, sky, up, warn, accent, sky, up, warn}
 					for i := 0; i < 8; i++ {
 						angle := float64(i)*(math.Pi/4) + 0.25
 						dist := 11.0 + ease*16.5
@@ -146,8 +147,8 @@ func warmSunCelebration(cx *core.Scope) core.Node {
 						Draw: func(d *core.Drawing, size core.Size) {
 							w, h := float32(size.Width), float32(size.Height)
 							accent := colors.Accent()
-							warn := colors.Warn()
-							// Central warm sun disc
+							sky := aiAccentColor(cx)
+							// Central Tech Blue sun disc
 							d.BeginPath()
 							d.Arc(w/2, h/2, 6.5, 0, 2*math.Pi, false)
 							d.SetFillColor(accent)
@@ -166,10 +167,10 @@ func warmSunCelebration(cx *core.Scope) core.Node {
 								d.LineTo(x2, y2)
 								d.Stroke()
 							}
-							// Tiny accent sparkle dots
+							// Tiny sky-blue sparkle dot
 							d.BeginPath()
 							d.Arc(w*0.84, h*0.2, 1.8, 0, 2*math.Pi, false)
-							d.SetFillColor(warn)
+							d.SetFillColor(sky)
 							d.Fill()
 						},
 					},
@@ -318,19 +319,30 @@ func smoothScroll(s core.Scroll) core.Scroll {
 type smoothRefreshScrollOptions struct {
 	RefreshTestID string
 	ScrollTestID  string
-	OnRefresh     func()
-	Refreshing    func() bool
-	Style         *core.Style
-	Children      []core.Node
+	// OnRefresh enables native pull-to-refresh; nil renders the same
+	// measured-viewport OverScroller page without the refresh host.
+	OnRefresh  func()
+	Refreshing func() bool
+	Style      *core.Style
+	Children   []core.Node
 }
 
-// smoothRefreshScroll combines native pull-to-refresh (outer core.Scroll,
-// enabled only while resting at the top) with native OverScroller fling
-// momentum (inner locked-zoom ZoomScroll sized to the measured viewport).
+// smoothRefreshScroll is the one scroll container every scrolling page uses,
+// so they all share the task list's proven Android setup:
+//   - inner locked-zoom ZoomScroll sized to the *measured* viewport, so flings
+//     run on Android's VSync-timed OverScroller (NSGo's VScroll glide() loop
+//     samples uptimeMillis per callback and judders);
+//   - scrollFrameBooster keeping the display at 90/120Hz during momentum;
+//   - optional outer core.Scroll used only for native pull-to-refresh,
+//     enabled only while the inner view rests at its top.
+//
+// Put a core.List{Viewport: core.ListViewportParent} in Children for long
+// collections so only rows near the viewport stay mounted.
 func smoothRefreshScroll(cx *core.Scope, opts smoothRefreshScrollOptions) core.Node {
 	atTop := core.NewSignal(cx, true)
 	viewportH := core.NewSignal(cx, 0.0)
 	booster := newScrollFrameBooster(cx)
+	refreshable := opts.OnRefresh != nil
 
 	pullRefreshing := core.NewSignal(cx, false)
 	startPullRefresh := func() {
@@ -359,6 +371,9 @@ func smoothRefreshScroll(cx *core.Scope, opts smoothRefreshScrollOptions) core.N
 		OnMomentumEnd:   booster.onEnd,
 		OnScrollEnd:     booster.onEnd,
 		OnScroll: func(e core.ScrollEvent) {
+			if !refreshable {
+				return
+			}
 			if top := e.Offset.Y <= 0.5; top != atTop.GetUntracked() {
 				atTop.Set(top)
 			}
@@ -369,6 +384,20 @@ func smoothRefreshScroll(cx *core.Scope, opts smoothRefreshScrollOptions) core.N
 		Children: opts.Children,
 	})
 
+	var body core.Node = inner
+	if refreshable {
+		body = core.Scroll{
+			TestID:     opts.RefreshTestID,
+			OnRefresh:  startPullRefresh,
+			Refreshing: pullRefreshing.Get,
+			BehaviorFunc: func() core.ScrollBehavior {
+				return core.ScrollBehavior{NoScroll: !atTop.Get(), NoBounces: true}
+			},
+			Style:    core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+			Children: []core.Node{inner},
+		}
+	}
+
 	return core.View{
 		Style: wrapperStyle,
 		OnLayout: func(b core.Bounds) {
@@ -376,18 +405,16 @@ func smoothRefreshScroll(cx *core.Scope, opts smoothRefreshScrollOptions) core.N
 				viewportH.Set(h)
 			}
 		},
-		Children: []core.Node{
-			core.Scroll{
-				TestID:     opts.RefreshTestID,
-				OnRefresh:  startPullRefresh,
-				Refreshing: pullRefreshing.Get,
-				BehaviorFunc: func() core.ScrollBehavior {
-					return core.ScrollBehavior{NoScroll: !atTop.Get(), NoBounces: true}
-				},
-				Style:    core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
-				Children: []core.Node{inner},
-			},
-			booster.node,
-		},
+		Children: []core.Node{body, booster.node},
 	}
+}
+
+// boostedScroll wraps a bounded (MaxHeight) smoothScroll inside sheets with the
+// same momentum frame booster the page scrolls use.
+func boostedScroll(cx *core.Scope, s core.Scroll) core.Node {
+	booster := newScrollFrameBooster(cx)
+	s.OnMomentumStart = booster.onStart
+	s.OnMomentumEnd = booster.onEnd
+	s.OnScrollEnd = booster.onEnd
+	return core.View{Children: []core.Node{smoothScroll(s), booster.node}}
 }

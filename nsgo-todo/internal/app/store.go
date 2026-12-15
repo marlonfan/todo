@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -47,6 +48,7 @@ type AppState struct {
 
 	// Navigation & Task List Filters
 	activeTab          *core.Signal[int]
+	settingsSubRoute   *core.Signal[string]
 	drawerOpen         *core.Signal[bool]
 	hideTabBar         *core.Signal[bool]
 	recentTaskID       *core.Signal[int64]
@@ -54,6 +56,13 @@ type AppState struct {
 	selectedCategoryID *core.Signal[int64]
 	searchOpen         *core.Signal[bool]
 	searchQuery        *core.Signal[string]
+
+	// Calendar & Prompts
+	calendarEvents *core.Signal[[]api.CalendarEvent]
+	calendarBusy   *core.Signal[bool]
+	prompts        *core.Signal[[]api.Prompt]
+	promptHistory  *core.Signal[[]api.PromptAskHistory]
+	promptsBusy    *core.Signal[bool]
 
 	// Data & Derived Projections
 	cache          *core.Signal[storage.Cache]
@@ -114,6 +123,7 @@ func newAppState(cx *core.Scope, opts Options) *AppState {
 		authError:          core.NewSignal(cx, ""),
 		themeMode:          core.NewSignal(cx, mode),
 		activeTab:          core.NewSignal(cx, 0),
+		settingsSubRoute:   core.NewSignal(cx, ""),
 		drawerOpen:         core.NewSignal(cx, false),
 		hideTabBar:         core.NewSignal(cx, false),
 		recentTaskID:       core.NewSignal(cx, int64(0)),
@@ -121,6 +131,11 @@ func newAppState(cx *core.Scope, opts Options) *AppState {
 		selectedCategoryID: core.NewSignal(cx, int64(0)),
 		searchOpen:         core.NewSignal(cx, false),
 		searchQuery:        core.NewSignal(cx, ""),
+		calendarEvents:     core.NewSignalFunc(cx, []api.CalendarEvent(nil), nil),
+		calendarBusy:       core.NewSignal(cx, false),
+		prompts:            core.NewSignalFunc(cx, []api.Prompt(nil), nil),
+		promptHistory:      core.NewSignalFunc(cx, []api.PromptAskHistory(nil), nil),
+		promptsBusy:        core.NewSignal(cx, false),
 		cache:              core.NewSignalFunc(cx, storage.Cache{}, nil),
 		refreshing:         core.NewSignal(cx, false),
 		syncing:            core.NewSignal(cx, false),
@@ -274,6 +289,7 @@ func (s *AppState) restoreSessionAsync() {
 			})
 			s.Refresh(false)
 			s.RefreshAIConfig(false)
+			s.RefreshPrompts()
 		})
 	}()
 }
@@ -345,6 +361,7 @@ func (s *AppState) LoginOrRegister(server, username, email, password string, reg
 			s.cx.PlayHaptic(core.HapticSuccess)
 			s.Refresh(false)
 			s.RefreshAIConfig(false)
+			s.RefreshPrompts()
 		})
 	}()
 }
@@ -364,6 +381,10 @@ func (s *AppState) Logout() error {
 		s.authenticated.Set(false)
 		s.session.Set(api.Session{})
 		s.cache.Set(storage.Cache{})
+		s.calendarEvents.Set(nil)
+		s.prompts.Set(nil)
+		s.promptHistory.Set(nil)
+		s.settingsSubRoute.Set("")
 		s.syncError.Set("")
 		s.syncNotice.Set("")
 		s.offline.Set(false)
@@ -441,24 +462,24 @@ func (s *AppState) Refresh(pullToRefresh bool) {
 		// 3. Pull user profile, categories, tasks (incremental v1 cursor or fallback), and next occurrences.
 		user, userErr := client.Me(reqCtx)
 		if userErr != nil {
-			s.finishSyncFailure(epoch, state, userErr)
+			s.finishSyncFailure(epoch, baseCache, state, userErr)
 			return
 		}
 		categories, catErr := client.Categories(reqCtx)
 		if catErr != nil {
-			s.finishSyncFailure(epoch, state, catErr)
+			s.finishSyncFailure(epoch, baseCache, state, catErr)
 			return
 		}
 		pulled, pullErr := syncer.PullTasks(reqCtx, client, state, 0)
 		if pullErr != nil {
-			s.finishSyncFailure(epoch, state, pullErr)
+			s.finishSyncFailure(epoch, baseCache, state, pullErr)
 			return
 		}
 		syncer.UpdateCategories(&pulled, categories)
 
 		next, nextErr := client.NextOccurrences(reqCtx)
 		if nextErr != nil {
-			s.finishSyncFailure(epoch, state, nextErr)
+			s.finishSyncFailure(epoch, baseCache, state, nextErr)
 			return
 		}
 		if hist, histErr := client.OccurrenceHistory(reqCtx, 0); histErr == nil {
@@ -484,13 +505,18 @@ func (s *AppState) Refresh(pullToRefresh bool) {
 			if s.epoch != epoch {
 				return
 			}
+			merged, carried := syncer.MergeLocalWrites(pulled, baseCache, s.cache.GetUntracked())
+			if carried {
+				saved := syncer.Clone(merged)
+				go func() { _ = s.persist.SaveCache(saved) }()
+			}
 			s.cx.Batch(func() {
 				s.syncing.Set(false)
 				s.refreshing.Set(false)
 				s.offline.Set(false)
 				s.reauthError.Set(false)
 				s.session.Set(updatedSess)
-				s.cache.Set(pulled)
+				s.cache.Set(merged)
 				s.lastSyncAt.Set(now)
 				if flushErr != nil {
 					s.syncError.Set(flushErr.Error())
@@ -503,6 +529,9 @@ func (s *AppState) Refresh(pullToRefresh bool) {
 					s.syncNotice.Set("已同步")
 				}
 			})
+			if carried {
+				s.flushOutboxAsync()
+			}
 			if pullToRefresh {
 				s.cx.PlayHaptic(core.HapticLight)
 			}
@@ -510,7 +539,7 @@ func (s *AppState) Refresh(pullToRefresh bool) {
 	}()
 }
 
-func (s *AppState) finishSyncFailure(epoch uint64, partial storage.Cache, err error) {
+func (s *AppState) finishSyncFailure(epoch uint64, snapshot, partial storage.Cache, err error) {
 	_ = s.persist.SaveCache(partial)
 	var connErr *api.ConnectionError
 	var apiErr *api.Error
@@ -521,10 +550,15 @@ func (s *AppState) finishSyncFailure(epoch uint64, partial storage.Cache, err er
 		if s.epoch != epoch {
 			return
 		}
+		merged, carried := syncer.MergeLocalWrites(partial, snapshot, s.cache.GetUntracked())
+		if carried {
+			saved := syncer.Clone(merged)
+			go func() { _ = s.persist.SaveCache(saved) }()
+		}
 		s.cx.Batch(func() {
 			s.syncing.Set(false)
 			s.refreshing.Set(false)
-			s.cache.Set(partial)
+			s.cache.Set(merged)
 			s.offline.Set(isOffline)
 			s.reauthError.Set(isReauth)
 			s.syncError.Set(err.Error())
@@ -563,6 +597,9 @@ func (s *AppState) flushOutboxAsync() {
 	ctx := s.ctx
 	syncStore := s.persist.SyncStore()
 	state := syncer.Clone(s.cache.GetUntracked())
+	// The flush works on this snapshot; edits queued while it runs are
+	// merged back in when it ends (syncer.MergeLocalWrites).
+	snapshot := syncer.Clone(state)
 
 	s.syncing.Set(true)
 	go func() {
@@ -611,9 +648,14 @@ func (s *AppState) flushOutboxAsync() {
 			if s.epoch != epoch {
 				return
 			}
+			merged, carried := syncer.MergeLocalWrites(state, snapshot, s.cache.GetUntracked())
+			if carried {
+				saved := syncer.Clone(merged)
+				go func() { _ = s.persist.SaveCache(saved) }()
+			}
 			s.cx.Batch(func() {
 				s.syncing.Set(false)
-				s.cache.Set(state)
+				s.cache.Set(merged)
 				s.offline.Set(isOffline)
 				s.reauthError.Set(isReauth)
 				if flushErr != nil {
@@ -624,12 +666,29 @@ func (s *AppState) flushOutboxAsync() {
 					s.syncNotice.Set("已同步")
 				}
 			})
+			if carried && !isOffline && !isReauth {
+				s.flushOutboxAsync()
+			}
 		})
 	}()
 }
 
 // CreateTask creates a new task (optimistically persisted offline first).
 func (s *AppState) CreateTask(title, description string, priority int, dueDate, startDate *time.Time, allDay bool, categoryIDs []int64) (int64, error) {
+	return s.CreateTaskFull(title, description, priority, dueDate, startDate, nil, allDay, categoryIDs, nil, "", nil)
+}
+
+// CreateTaskFull creates a task with all rich fields (end_time, recurrence, reminder) offline-first.
+func (s *AppState) CreateTaskFull(
+	title, description string,
+	priority int,
+	dueDate, startDate, endDate *time.Time,
+	allDay bool,
+	categoryIDs []int64,
+	recurrenceRule json.RawMessage,
+	reminderPolicy string,
+	reminderMinutesBefore *int,
+) (int64, error) {
 	title = strings.TrimSpace(title)
 	if title == "" {
 		err := errors.New("任务标题不能为空")
@@ -649,6 +708,18 @@ func (s *AppState) CreateTask(title, description string, priority int, dueDate, 
 	}
 	if startDate != nil {
 		payload["start_time"] = startDate.UTC().Format(time.RFC3339)
+	}
+	if endDate != nil {
+		payload["end_time"] = endDate.UTC().Format(time.RFC3339)
+	}
+	if len(recurrenceRule) > 0 && string(recurrenceRule) != "null" {
+		payload["recurrence_rule"] = json.RawMessage(recurrenceRule)
+	}
+	if reminderPolicy != "" {
+		payload["reminder_policy"] = reminderPolicy
+	}
+	if reminderMinutesBefore != nil {
+		payload["reminder_minutes_before"] = *reminderMinutesBefore
 	}
 	id, err := s.queueTaskMutation("POST", "/tasks", payload, 0)
 	if err == nil {
@@ -809,17 +880,255 @@ func (s *AppState) SaveAIConfig(cfg api.AIConfig) {
 	}()
 }
 
+// OpenCategories navigates directly to the Categories management page inside the Settings tab.
+func (s *AppState) OpenCategories() {
+	s.cx.Batch(func() {
+		s.drawerOpen.Set(false)
+		s.settingsSubRoute.Set("categories")
+		s.activeTab.Set(3)
+	})
+}
+
+// OpenSyncCenter navigates directly to the Sync & Outbox page inside the Settings tab.
+func (s *AppState) OpenSyncCenter() {
+	s.cx.Batch(func() {
+		s.drawerOpen.Set(false)
+		s.settingsSubRoute.Set("sync")
+		s.activeTab.Set(3)
+	})
+}
+
+// LoadCalendarRange fetches aggregated tasks & external CalDAV events for [start, end].
+func (s *AppState) LoadCalendarRange(start, end time.Time) {
+	if s.client == nil {
+		return
+	}
+	client := s.client
+	epoch := s.epoch
+	ctx := s.ctx
+	s.calendarBusy.Set(true)
+	go func() {
+		reqCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+		events, err := client.Calendar(reqCtx, start, end)
+		s.cx.Post(func() {
+			if s.epoch != epoch {
+				return
+			}
+			s.calendarBusy.Set(false)
+			if err == nil {
+				s.calendarEvents.Set(events)
+			}
+		})
+	}()
+}
+
+// RefreshPrompts fetches saved prompts and ask history from the backend.
+func (s *AppState) RefreshPrompts() {
+	if s.client == nil {
+		return
+	}
+	client := s.client
+	epoch := s.epoch
+	ctx := s.ctx
+	s.promptsBusy.Set(true)
+	go func() {
+		reqCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+		list, listErr := client.Prompts(reqCtx)
+		hist, histErr := client.PromptAskHistory(reqCtx, 50)
+		s.cx.Post(func() {
+			if s.epoch != epoch {
+				return
+			}
+			s.promptsBusy.Set(false)
+			if listErr == nil {
+				s.prompts.Set(list)
+			}
+			if histErr == nil {
+				s.promptHistory.Set(hist.Items)
+			}
+		})
+	}()
+}
+
+// SavePrompt creates or updates a reusable AI prompt.
+func (s *AppState) SavePrompt(id int64, title, content string, onDone func(bool)) {
+	title = strings.TrimSpace(title)
+	content = strings.TrimSpace(content)
+	if title == "" || content == "" {
+		s.ToastError("请填写提示词标题和内容")
+		if onDone != nil {
+			onDone(false)
+		}
+		return
+	}
+	if s.client == nil {
+		s.ToastError("离线状态下无法保存提示词")
+		if onDone != nil {
+			onDone(false)
+		}
+		return
+	}
+	client := s.client
+	epoch := s.epoch
+	ctx := s.ctx
+	s.promptsBusy.Set(true)
+	go func() {
+		reqCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+		var err error
+		if id == 0 {
+			_, err = client.CreatePrompt(reqCtx, title, content)
+		} else {
+			_, err = client.UpdatePrompt(reqCtx, id, title, content)
+		}
+		var list []api.Prompt
+		if err == nil {
+			list, _ = client.Prompts(reqCtx)
+		}
+		s.cx.Post(func() {
+			if s.epoch != epoch {
+				return
+			}
+			s.promptsBusy.Set(false)
+			if err != nil {
+				s.ToastError("保存提示词失败: " + err.Error())
+				if onDone != nil {
+					onDone(false)
+				}
+				return
+			}
+			if list != nil {
+				s.prompts.Set(list)
+			}
+			s.cx.PlayHaptic(core.HapticSuccess)
+			s.ToastSuccess("已保存提示词")
+			if onDone != nil {
+				onDone(true)
+			}
+		})
+	}()
+}
+
+// DeletePrompt removes a prompt by ID.
+func (s *AppState) DeletePrompt(id int64) {
+	if s.client == nil || id <= 0 {
+		return
+	}
+	client := s.client
+	epoch := s.epoch
+	ctx := s.ctx
+	go func() {
+		reqCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+		if err := client.DeletePrompt(reqCtx, id); err != nil {
+			s.cx.Post(func() {
+				if s.epoch == epoch {
+					s.ToastError("删除失败: " + err.Error())
+				}
+			})
+			return
+		}
+		list, err := client.Prompts(reqCtx)
+		s.cx.Post(func() {
+			if s.epoch != epoch {
+				return
+			}
+			if err == nil {
+				s.prompts.Set(list)
+			}
+			s.ToastSuccess("已删除提示词")
+		})
+	}()
+}
+
+// SavePromptHistory persists a prompt Q&A turn on the server.
+func (s *AppState) SavePromptHistory(promptID int64, input, output string) {
+	if s.client == nil || promptID <= 0 {
+		return
+	}
+	client := s.client
+	epoch := s.epoch
+	ctx := s.ctx
+	go func() {
+		reqCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+		if _, err := client.CreatePromptAskHistory(reqCtx, promptID, input, output); err == nil {
+			if hist, err := client.PromptAskHistory(reqCtx, 50); err == nil {
+				s.cx.Post(func() {
+					if s.epoch == epoch {
+						s.promptHistory.Set(hist.Items)
+					}
+				})
+			}
+		}
+	}()
+}
+
+// DeletePromptHistory deletes a prompt history entry.
+func (s *AppState) DeletePromptHistory(id int64) {
+	if s.client == nil || id <= 0 {
+		return
+	}
+	client := s.client
+	epoch := s.epoch
+	ctx := s.ctx
+	go func() {
+		reqCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+		if err := client.DeletePromptAskHistory(reqCtx, id); err == nil {
+			if hist, err := client.PromptAskHistory(reqCtx, 50); err == nil {
+				s.cx.Post(func() {
+					if s.epoch == epoch {
+						s.promptHistory.Set(hist.Items)
+					}
+				})
+			}
+		}
+	}()
+}
+
 // UpdateTask updates an existing task's fields offline-first.
 func (s *AppState) UpdateTask(task api.Task, title, description, status string, priority int, dueDate, startDate *time.Time, allDay bool, categoryIDs []int64) error {
-	return s.updateTaskInternal(task, title, description, status, priority, dueDate, startDate, allDay, categoryIDs, true)
+	return s.updateTaskInternal(task, title, description, status, priority, dueDate, startDate, task.EndTime, allDay, categoryIDs, task.RecurrenceRule, task.RecurrenceEndDate, task.ReminderPolicy, task.ReminderMinutesBefore, true)
 }
 
 // UpdateTaskQuiet updates an existing task without showing a toast (used for instant auto-save in detail view).
 func (s *AppState) UpdateTaskQuiet(task api.Task, title, description, status string, priority int, dueDate, startDate *time.Time, allDay bool, categoryIDs []int64) error {
-	return s.updateTaskInternal(task, title, description, status, priority, dueDate, startDate, allDay, categoryIDs, false)
+	return s.updateTaskInternal(task, title, description, status, priority, dueDate, startDate, task.EndTime, allDay, categoryIDs, task.RecurrenceRule, task.RecurrenceEndDate, task.ReminderPolicy, task.ReminderMinutesBefore, false)
 }
 
-func (s *AppState) updateTaskInternal(task api.Task, title, description, status string, priority int, dueDate, startDate *time.Time, allDay bool, categoryIDs []int64, showToast bool) error {
+// UpdateTaskFull updates all editable task attributes (including end_time, recurrence, and reminder) offline-first.
+func (s *AppState) UpdateTaskFull(
+	task api.Task,
+	title, description, status string,
+	priority int,
+	dueDate, startDate, endDate *time.Time,
+	allDay bool,
+	categoryIDs []int64,
+	recurrenceRule json.RawMessage,
+	recurrenceEndDate *time.Time,
+	reminderPolicy string,
+	reminderMinutesBefore *int,
+	showToast bool,
+) error {
+	return s.updateTaskInternal(task, title, description, status, priority, dueDate, startDate, endDate, allDay, categoryIDs, recurrenceRule, recurrenceEndDate, reminderPolicy, reminderMinutesBefore, showToast)
+}
+
+func (s *AppState) updateTaskInternal(
+	task api.Task,
+	title, description, status string,
+	priority int,
+	dueDate, startDate, endDate *time.Time,
+	allDay bool,
+	categoryIDs []int64,
+	recurrenceRule json.RawMessage,
+	recurrenceEndDate *time.Time,
+	reminderPolicy string,
+	reminderMinutesBefore *int,
+	showToast bool,
+) error {
 	title = strings.TrimSpace(title)
 	if title == "" {
 		err := errors.New("任务标题不能为空")
@@ -838,6 +1147,7 @@ func (s *AppState) updateTaskInternal(task api.Task, title, description, status 
 		"category_ids": nonNilInt64s(categoryIDs),
 		"due_date":     nil,
 		"start_time":   nil,
+		"end_time":     nil,
 	}
 	if dueDate != nil {
 		payload["due_date"] = dueDate.UTC().Format(time.RFC3339)
@@ -845,17 +1155,28 @@ func (s *AppState) updateTaskInternal(task api.Task, title, description, status 
 	if startDate != nil {
 		payload["start_time"] = startDate.UTC().Format(time.RFC3339)
 	}
-	if len(task.RecurrenceRule) > 0 {
-		payload["recurrence_rule"] = task.RecurrenceRule
+	if endDate != nil {
+		payload["end_time"] = endDate.UTC().Format(time.RFC3339)
 	}
-	if task.RecurrenceEndDate != nil {
-		payload["recurrence_end_date"] = task.RecurrenceEndDate.UTC().Format(time.RFC3339)
+	if len(recurrenceRule) > 0 && string(recurrenceRule) != "null" {
+		payload["recurrence_rule"] = json.RawMessage(recurrenceRule)
+	} else {
+		payload["recurrence_rule"] = nil
 	}
-	if task.ReminderPolicy != "" {
-		payload["reminder_policy"] = task.ReminderPolicy
+	if recurrenceEndDate != nil {
+		payload["recurrence_end_date"] = recurrenceEndDate.UTC().Format(time.RFC3339)
+	} else {
+		payload["recurrence_end_date"] = nil
 	}
-	if task.ReminderMinutesBefore != nil {
-		payload["reminder_minutes_before"] = *task.ReminderMinutesBefore
+	if reminderPolicy != "" {
+		payload["reminder_policy"] = reminderPolicy
+	} else {
+		payload["reminder_policy"] = nil
+	}
+	if reminderMinutesBefore != nil {
+		payload["reminder_minutes_before"] = *reminderMinutesBefore
+	} else {
+		payload["reminder_minutes_before"] = nil
 	}
 	_, err := s.queueTaskMutation("PUT", fmt.Sprintf("/tasks/%d", task.ID), payload, task.Revision)
 	if err == nil && showToast {
@@ -876,7 +1197,8 @@ func (s *AppState) RescheduleTaskTomorrow(task api.Task) {
 	y, m, d := now.Date()
 	hour, min := 0, 0
 	allDay := true
-	if ref := domain.EffectiveDate(task); ref != nil && !task.AllDay {
+	ref := domain.EffectiveDate(task)
+	if ref != nil && !task.AllDay {
 		localRef := ref.In(loc)
 		if localRef.Hour() != 0 || localRef.Minute() != 0 {
 			hour, min = localRef.Hour(), localRef.Minute()
@@ -884,14 +1206,83 @@ func (s *AppState) RescheduleTaskTomorrow(task api.Task) {
 		}
 	}
 	tomorrow := time.Date(y, m, d, hour, min, 0, 0, loc).AddDate(0, 0, 1)
+	// Every time the task has moves by the same amount, so a timed task keeps
+	// its duration and start, end and due date stay consistent.
+	shift := func(t *time.Time) *time.Time {
+		if t == nil || ref == nil {
+			return nil
+		}
+		moved := t.Add(tomorrow.Sub(*ref))
+		return &moved
+	}
+
+	if task.Recurring() {
+		// One occurrence moves; the series keeps its own schedule.
+		if task.InstanceID == "" {
+			s.ToastInfo("重复任务请在详情中调整")
+			return
+		}
+		start, end := &tomorrow, shift(task.EndTime)
+		if err := s.RescheduleOccurrence(task, start, end, allDay); err == nil {
+			s.cx.PlayHaptic(core.HapticLight)
+			original := task
+			s.toastUndo(ui.ToastInfo, "本次已推迟至明天", func() {
+				if err := s.RescheduleOccurrence(original, original.StartTime, original.EndTime, original.AllDay); err == nil {
+					s.ToastInfo("已恢复原日期")
+				}
+			})
+		}
+		return
+	}
+
+	start, end, due := shift(task.StartTime), shift(task.EndTime), shift(task.DueDate)
+	if ref == nil {
+		due = &tomorrow
+	}
 	var catIDs []int64
 	for _, c := range task.Categories {
 		catIDs = append(catIDs, c.ID)
 	}
-	if err := s.updateTaskInternal(task, task.Title, task.Description, task.Status, task.Priority, &tomorrow, task.StartTime, allDay, catIDs, false); err == nil {
-		s.cx.PlayHaptic(core.HapticLight)
-		s.ToastInfo("已推迟至明天")
+	save := func(cur api.Task, due, start, end *time.Time, allDay bool) error {
+		return s.updateTaskInternal(cur, cur.Title, cur.Description, cur.Status, cur.Priority, due, start, end, allDay, catIDs,
+			cur.RecurrenceRule, cur.RecurrenceEndDate, cur.ReminderPolicy, cur.ReminderMinutesBefore, false)
 	}
+	if err := save(task, due, start, end, allDay); err == nil {
+		s.cx.PlayHaptic(core.HapticLight)
+		original := task
+		s.toastUndo(ui.ToastInfo, "已推迟至明天", func() {
+			cur := original
+			if latest, ok := s.findTaskUntracked(original.ID); ok {
+				cur = latest
+			}
+			if err := save(cur, original.DueDate, original.StartTime, original.EndTime, original.AllDay); err == nil {
+				s.ToastInfo("已恢复原日期")
+			}
+		})
+	}
+}
+
+// toastUndo shows a toast with an "撤销" action; swipes are fast and easy to
+// trigger by accident, so every destructive-feeling list gesture can be undone.
+func (s *AppState) toastUndo(kind ui.ToastType, title string, undo func()) {
+	s.toaster.Show(ui.ToastContent{
+		Type:     kind,
+		Title:    title,
+		Action:   "撤销",
+		OnAction: undo,
+		Duration: 4 * time.Second,
+	})
+}
+
+// findTaskUntracked returns the latest local projection of task id without
+// subscribing the caller.
+func (s *AppState) findTaskUntracked(id int64) (api.Task, bool) {
+	for _, t := range s.projectedTasks.GetUntracked() {
+		if t.ID == id {
+			return t, true
+		}
+	}
+	return api.Task{}, false
 }
 
 // ToggleTaskStatus toggles a task between completed and pending (supports recurring next occurrence too).
@@ -914,10 +1305,92 @@ func (s *AppState) ToggleTaskStatus(task api.Task) {
 	if _, err := s.queueTaskMutation("PATCH", fmt.Sprintf("/tasks/%d/status", task.ID), payload, task.Revision); err == nil {
 		if nextStatus == "completed" {
 			s.cx.PlayHaptic(core.HapticSuccess)
+			done := task
+			done.Status = nextStatus
+			s.toastUndo(ui.ToastSuccess, "已完成任务", func() {
+				if latest, ok := s.findTaskUntracked(done.ID); ok {
+					done.Revision = latest.Revision
+				}
+				s.ToggleTaskStatus(done)
+			})
 		} else {
 			s.cx.PlayHaptic(core.HapticSelection)
 		}
 	}
+}
+
+// SetOccurrenceStatus changes the status of one recurring occurrence only.
+// A plain PUT with "status" would change the whole series on the server
+// (every later occurrence would end), so instances always go through
+// PATCH /status with their instance_id and occurrence_date.
+func (s *AppState) SetOccurrenceStatus(task api.Task, status string) error {
+	if task.ReadOnly {
+		s.ToastInfo("外部日历任务为只读")
+		return errors.New("read-only task")
+	}
+	payload := map[string]any{"status": status, "instance_id": task.InstanceID}
+	if task.OccurrenceDate != "" {
+		payload["occurrence_date"] = task.OccurrenceDate
+	}
+	_, err := s.queueTaskMutation("PATCH", fmt.Sprintf("/tasks/%d/status", task.ID), payload, task.Revision)
+	return err
+}
+
+// UpdateOccurrence saves edits made on one recurring occurrence. With the
+// occurrence's instance_id the server keeps title and description for that
+// occurrence alone; any other field in fields (priority, categories,
+// recurrence, reminder) is a series field and changes the series. Schedule
+// changes go through RescheduleOccurrence instead.
+func (s *AppState) UpdateOccurrence(task api.Task, fields map[string]any, showToast bool) error {
+	payload := map[string]any{"instance_id": task.InstanceID}
+	if task.OccurrenceDate != "" {
+		payload["occurrence_date"] = task.OccurrenceDate
+	}
+	for k, v := range fields {
+		payload[k] = v
+	}
+	_, err := s.queueTaskMutation("PUT", fmt.Sprintf("/tasks/%d", task.ID), payload, task.Revision)
+	if err == nil && showToast {
+		s.cx.PlayHaptic(core.HapticSuccess)
+		s.ToastSuccess("已保存本次")
+	}
+	return err
+}
+
+// RescheduleOccurrence moves one recurring occurrence without touching the
+// series' own start (a nil start restores the series' time for it).
+func (s *AppState) RescheduleOccurrence(task api.Task, start, end *time.Time, allDay bool) error {
+	payload := map[string]any{"instance_id": task.InstanceID, "all_day": allDay}
+	if task.OccurrenceDate != "" {
+		payload["occurrence_date"] = task.OccurrenceDate
+	}
+	if start == nil {
+		payload["reset_schedule"] = true
+	} else {
+		payload["start_time"] = start.UTC().Format(time.RFC3339)
+		if end != nil {
+			payload["end_time"] = end.UTC().Format(time.RFC3339)
+		}
+	}
+	_, err := s.queueTaskMutation("PATCH", fmt.Sprintf("/tasks/%d/occurrences/schedule", task.ID), payload, task.Revision)
+	return err
+}
+
+// NextPendingOccurrence returns the series' next pending occurrence after
+// from, once the server's refreshed next-occurrence list has it.
+func (s *AppState) NextPendingOccurrence(from api.Task) (api.Task, bool) {
+	var best api.Task
+	found := false
+	for _, t := range s.projectedTasks.Get() {
+		if t.ID != from.ID || t.InstanceID == "" || t.InstanceID == from.InstanceID ||
+			t.Status != "pending" || t.OccurrenceDate <= from.OccurrenceDate {
+			continue
+		}
+		if !found || t.OccurrenceDate < best.OccurrenceDate {
+			best, found = t, true
+		}
+	}
+	return best, found
 }
 
 // DeleteTask deletes a task offline-first.

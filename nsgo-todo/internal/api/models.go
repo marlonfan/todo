@@ -107,6 +107,21 @@ type CalendarEvent struct {
 	} `json:"extendedProps"`
 }
 
+type TaskActivityFieldChange struct {
+	From any `json:"from"`
+	To   any `json:"to"`
+}
+
+type TaskActivity struct {
+	ID           int64                              `json:"id"`
+	UserID       int64                              `json:"user_id"`
+	TaskID       int64                              `json:"task_id"`
+	Changes      map[string]TaskActivityFieldChange `json:"changes"`
+	OccurredAt   time.Time                          `json:"occurred_at"`
+	SubmitSource string                             `json:"submit_source,omitempty"`
+	CreatedAt    time.Time                          `json:"created_at"`
+}
+
 type Session struct {
 	Server string `json:"server"`
 	Token  string `json:"token"`

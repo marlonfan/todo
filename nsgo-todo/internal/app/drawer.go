@@ -2,7 +2,6 @@ package app
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/base"
@@ -92,20 +91,34 @@ func leftNavDrawer(cx *core.Scope, state *AppState) core.Node {
 			TestID:  testID,
 			OnPress: func(core.PressEvent) { onPress() },
 			Style: core.Style{
-				Direction:    core.Row,
-				AlignItems:   core.AlignCenter,
-				Gap:          11,
-				Height:       core.Pt(42),
-				Padding:      core.Symmetric(0, 12),
-				CornerRadius: 10,
+				Direction:  core.Row,
+				AlignItems: core.AlignCenter,
+				Gap:        11,
+				Height:     core.Pt(42),
+				Padding:    core.Symmetric(0, 16),
 			},
 			StyleFunc: func() core.Style {
 				if active() {
-					return core.Style{Background: ui.TintsOf(cx).Accent()}
+					return core.Style{Background: accentSoftColor(cx)}
 				}
 				return core.Style{Active: &core.Style{Background: colors.Hover()}}
 			},
 			Children: []core.Node{
+				core.View{
+					Style: core.Style{
+						Position: core.Absolute,
+						Top:      core.Pt(0),
+						Bottom:   core.Pt(0),
+						Left:     core.Pt(0),
+						Width:    core.Pt(3),
+					},
+					StyleFunc: func() core.Style {
+						if active() {
+							return core.Style{Background: colors.Accent()}
+						}
+						return core.Style{Background: core.Transparent}
+					},
+				},
 				ui.Icon(icon, 18, func() core.Color {
 					if active() {
 						return colors.Accent()
@@ -115,7 +128,7 @@ func leftNavDrawer(cx *core.Scope, state *AppState) core.Node {
 				core.Text{
 					Content:  label,
 					MaxLines: 1,
-					Style:    core.Style{FontSize: 14.5, FontWeight: ui.Medium, FlexGrow: 1, FlexShrink: 1},
+					Style:    core.Style{FontSize: 14, FontWeight: ui.Medium, FlexGrow: 1, FlexShrink: 1},
 					StyleFunc: func() core.Style {
 						if active() {
 							return core.Style{Color: colors.Accent(), FontWeight: ui.Semibold}
@@ -137,7 +150,7 @@ func leftNavDrawer(cx *core.Scope, state *AppState) core.Node {
 					Then: func(*core.Scope) core.Node {
 						return core.Text{
 							ContentFunc: func() string { return fmt.Sprintf("%d", countFn()) },
-							Style:       core.Style{FontSize: 12.5, FontWeight: ui.Medium},
+							Style:       core.Style{FontSize: 12, FontWeight: ui.Medium},
 							StyleFunc: func() core.Style {
 								if active() {
 									return core.Style{Color: colors.Accent()}
@@ -154,7 +167,6 @@ func leftNavDrawer(cx *core.Scope, state *AppState) core.Node {
 	return core.Show{
 		When: mounted.Get,
 		Then: func(cx *core.Scope) core.Node {
-			booster := newScrollFrameBooster(cx)
 			return core.View{
 				TestID: "nav-drawer-overlay",
 				Style: core.Style{
@@ -165,23 +177,25 @@ func leftNavDrawer(cx *core.Scope, state *AppState) core.Node {
 					Left:     core.Pt(0),
 				},
 				Children: []core.Node{
-					// Dimmed Backdrop
+					// Cool Slate Dimmed Backdrop
 					base.Button{
 						Label:   "关闭侧边栏",
 						TestID:  "nav-drawer-backdrop",
 						OnPress: func(core.PressEvent) { closeDrawer() },
 						Style: core.Style{
-							Position:   core.Absolute,
-							Top:        core.Pt(0),
-							Right:      core.Pt(0),
-							Bottom:     core.Pt(0),
-							Left:       core.Pt(0),
-							Background: core.RGB(0x000000),
-							Animated:   &core.AnimatedStyle{Opacity: backdropOpacity},
+							Position: core.Absolute,
+							Top:      core.Pt(0),
+							Right:    core.Pt(0),
+							Bottom:   core.Pt(0),
+							Left:     core.Pt(0),
+							Animated: &core.AnimatedStyle{Opacity: backdropOpacity},
+						},
+						StyleFunc: func() core.Style {
+							return core.Style{Background: core.RGB(0x2C2A29)}
 						},
 					},
 
-					// Warm Editorial Left Drawer Panel (#F5F3EE light / #181715 dark)
+					// V5 Full-Bleed Left Drawer Panel (#FFFFFF light / #0F172A dark)
 					core.View{
 						TestID: "nav-drawer-panel",
 						OnPan: func(e core.PanEvent) {
@@ -204,15 +218,15 @@ func leftNavDrawer(cx *core.Scope, state *AppState) core.Node {
 							Animated:   &core.AnimatedStyle{TranslateX: drawerX},
 						},
 						StyleFunc: func() core.Style {
-							bg := colors.Inset()
+							bg := colors.Background()
 							if cx.Dark() {
-								bg = colors.Background()
+								bg = colors.Surface()
 							}
 							return core.Style{
 								Background:   bg,
-								BorderColors: core.EdgeColors{Right: colors.Line()},
+								BorderColors: core.EdgeColors{Right: colors.Border()},
 								Shadows: []core.BoxShadow{
-									ui.Shadow(8, 0, 24, -4, core.RGBA(0x000000, 0.22)),
+									ui.Shadow(8, 0, 24, -4, core.RGBA(0x1C1917, 0.20)),
 								},
 							}
 						},
@@ -234,21 +248,15 @@ func leftNavDrawer(cx *core.Scope, state *AppState) core.Node {
 										Style: core.Style{
 											Width:          core.Pt(34),
 											Height:         core.Pt(34),
-											CornerRadius:   17,
+											CornerRadius:   10,
 											AlignItems:     core.AlignCenter,
 											JustifyContent: core.JustifyCenter,
 										},
 										StyleFunc: ui.Filled(colors.AccentFill),
 										Children: []core.Node{
 											core.Text{
-												ContentFunc: func() string {
-													u := strings.TrimSpace(state.session.Get().User.Username)
-													if u == "" {
-														return "T"
-													}
-													return strings.ToUpper(string([]rune(u)[0]))
-												},
-												Style:     core.Style{FontSize: 15, FontWeight: ui.Semibold},
+												Content:   "待",
+												Style:     core.Style{FontSize: 16, FontWeight: ui.Semibold},
 												StyleFunc: ui.Colored(colors.OnAccent),
 											},
 										},
@@ -257,25 +265,17 @@ func leftNavDrawer(cx *core.Scope, state *AppState) core.Node {
 										Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 1},
 										Children: []core.Node{
 											core.Text{
+												Content:   "待办事项",
+												MaxLines:  1,
+												Style:     core.Style{FontSize: 15.5, FontWeight: ui.Semibold},
+												StyleFunc: ui.Colored(colors.Text),
+											},
+											core.Text{
 												ContentFunc: func() string {
 													if u := state.session.Get().User.Username; u != "" {
 														return u
 													}
 													return "Todo"
-												},
-												MaxLines:  1,
-												Style:     core.Style{FontSize: 15, FontWeight: ui.Semibold},
-												StyleFunc: ui.Colored(colors.Text),
-											},
-											core.Text{
-												ContentFunc: func() string {
-													if state.offline.Get() {
-														return "离线模式"
-													}
-													if p := state.PendingCount(); p > 0 {
-														return fmt.Sprintf("%d 项待同步", p)
-													}
-													return "已同步"
 												},
 												MaxLines:  1,
 												Style:     core.Style{FontSize: 11.5},
@@ -306,14 +306,11 @@ func leftNavDrawer(cx *core.Scope, state *AppState) core.Node {
 							},
 
 							// Scrollable Navigation Lists
-							smoothScroll(core.Scroll{
-								OnMomentumStart: booster.onStart,
-								OnMomentumEnd:   booster.onEnd,
-								OnScrollEnd:     booster.onEnd,
-								Style:           core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+							smoothRefreshScroll(cx, smoothRefreshScrollOptions{
+								ScrollTestID: "drawer-scroll",
 								Children: []core.Node{
 									core.View{
-										Style: core.Style{Padding: core.Symmetric(10, 10), Gap: 2},
+										Style: core.Style{Padding: core.Symmetric(6, 0), Gap: 0},
 										Children: []core.Node{
 											navRow(
 												lucide.CalendarCheck,
@@ -335,7 +332,7 @@ func leftNavDrawer(cx *core.Scope, state *AppState) core.Node {
 											),
 											navRow(
 												lucide.CalendarDays,
-												"即将到来",
+												"最近7天",
 												func() bool { return state.selectedCategoryID.Get() == 0 && state.filter.Get() == domain.FilterUpcoming },
 												func() int { return state.counts.Get().Upcoming },
 												nil,
@@ -363,38 +360,19 @@ func leftNavDrawer(cx *core.Scope, state *AppState) core.Node {
 												func() { selectFilter(domain.FilterCompleted) },
 											),
 
-											// Hairline divider
+											// Full-Bleed #F8FAFC Categories Section Strip
 											core.View{
-												Style:     core.Style{Height: core.Pt(1), Margin: core.Symmetric(10, 8)},
-												StyleFunc: ui.Filled(colors.Line),
-											},
-
-											// Categories Section Header
-											core.View{
-												Style: core.Style{
-													Direction:      core.Row,
-													AlignItems:     core.AlignCenter,
-													JustifyContent: core.JustifySpaceBetween,
-													Padding:        core.Edges{Top: 2, Right: 6, Bottom: 4, Left: 12},
-												},
+												Style: core.Style{Margin: core.Edges{Top: 8}},
 												Children: []core.Node{
-													core.Text{
-														Content:   "分类",
-														Style:     core.Style{FontSize: 12, FontWeight: ui.Semibold},
-														StyleFunc: ui.Colored(colors.Faint),
-													},
-													ui.IconButton{
+													sectionStrip(cx, "我的清单", colors.Muted, ui.IconButton{
 														Icon:  lucide.Plus,
 														Label: "管理分类",
-														Size:  26,
-														Tint:  colors.Faint,
+														Size:  22,
+														Tint:  colors.Accent,
 														OnPress: func() {
-															cx.Batch(func() {
-																state.drawerOpen.Set(false)
-																state.activeTab.Set(1)
-															})
+															state.OpenCategories()
 														},
-													},
+													}),
 												},
 											},
 
@@ -404,7 +382,7 @@ func leftNavDrawer(cx *core.Scope, state *AppState) core.Node {
 												Then: func(*core.Scope) core.Node {
 													return core.Text{
 														Content:   "暂无分类",
-														Style:     core.Style{FontSize: 12.5, Padding: core.Symmetric(6, 12)},
+														Style:     core.Style{FontSize: 12.5, Padding: core.Symmetric(10, 16)},
 														StyleFunc: ui.Colored(colors.Faint),
 													}
 												},
@@ -421,20 +399,34 @@ func leftNavDrawer(cx *core.Scope, state *AppState) core.Node {
 																	selectCategory(cat().ID)
 																},
 																Style: core.Style{
-																	Direction:    core.Row,
-																	AlignItems:   core.AlignCenter,
-																	Gap:          10,
-																	Height:       core.Pt(40),
-																	Padding:      core.Symmetric(0, 12),
-																	CornerRadius: 10,
+																	Direction:  core.Row,
+																	AlignItems: core.AlignCenter,
+																	Gap:        10,
+																	Height:     core.Pt(40),
+																	Padding:    core.Symmetric(0, 16),
 																},
 																StyleFunc: func() core.Style {
 																	if active() {
-																		return core.Style{Background: ui.TintsOf(cx).Accent()}
+																		return core.Style{Background: accentSoftColor(cx)}
 																	}
 																	return core.Style{Active: &core.Style{Background: colors.Hover()}}
 																},
 																Children: []core.Node{
+																	core.View{
+																		Style: core.Style{
+																			Position: core.Absolute,
+																			Top:      core.Pt(0),
+																			Bottom:   core.Pt(0),
+																			Left:     core.Pt(0),
+																			Width:    core.Pt(3),
+																		},
+																		StyleFunc: func() core.Style {
+																			if active() {
+																				return core.Style{Background: colors.Accent()}
+																			}
+																			return core.Style{Background: core.Transparent}
+																		},
+																	},
 																	core.Show{
 																		When: func() bool { return cat().Emoji != "" },
 																		Then: func(*core.Scope) core.Node {
@@ -492,7 +484,56 @@ func leftNavDrawer(cx *core.Scope, state *AppState) core.Node {
 									},
 								},
 							}),
-							booster.node,
+
+							// Bottom Flush #F8FAFC Sync Footer (tapping opens Sync Center)
+							base.Button{
+								Label:  "查看同步状态",
+								TestID: "drawer-sync-footer",
+								OnPress: func(core.PressEvent) {
+									state.OpenSyncCenter()
+								},
+								Style: core.Style{
+									Direction:  core.Row,
+									AlignItems: core.AlignCenter,
+									Gap:        8,
+									Padding:    core.Edges{Top: 12, Right: 16, Bottom: 12, Left: 16},
+									Borders:    core.Edges{Top: 1},
+								},
+								StyleFunc: func() core.Style {
+									return core.Style{
+										Background:   colors.Inset(),
+										BorderColors: core.EdgeColors{Top: colors.Line()},
+									}
+								},
+								Children: []core.Node{
+									ui.Icon(lucide.Cloud, 15, func() core.Color {
+										if state.ConflictCount() > 0 {
+											return colors.Danger()
+										}
+										if state.offline.Get() || state.PendingCount() > 0 {
+											return colors.Warn()
+										}
+										return colors.Up()
+									}),
+									core.Text{
+										ContentFunc: func() string {
+											if c := state.ConflictCount(); c > 0 {
+												return fmt.Sprintf("本地优先 · %d 项冲突", c)
+											}
+											if p := state.PendingCount(); p > 0 {
+												return fmt.Sprintf("本地优先 · %d 项待同步", p)
+											}
+											if state.offline.Get() {
+												return "离线浏览中"
+											}
+											return "本地优先 · 已同步"
+										},
+										Style:     core.Style{FontSize: 12.5, FontWeight: ui.Medium, FlexGrow: 1},
+										StyleFunc: ui.Colored(colors.Muted),
+									},
+									ui.Icon(lucide.ChevronRight, 14, colors.Faint),
+								},
+							},
 						},
 					},
 				},

@@ -109,12 +109,13 @@ func IsActive(status string) bool {
 	return status == "" || status == "pending" || status == "in_progress"
 }
 
-// EffectiveDate returns the task's primary scheduling timestamp (DueDate if set, else StartTime).
+// EffectiveDate returns the task's primary scheduling timestamp: its start,
+// else its due date, as the web and macOS clients read it.
 func EffectiveDate(t api.Task) *time.Time {
-	if t.DueDate != nil {
-		return t.DueDate
+	if t.StartTime != nil {
+		return t.StartTime
 	}
-	return t.StartTime
+	return t.DueDate
 }
 
 func startOfDay(t time.Time, loc *time.Location) time.Time {
@@ -122,7 +123,9 @@ func startOfDay(t time.Time, loc *time.Location) time.Time {
 	return time.Date(l.Year(), l.Month(), l.Day(), 0, 0, 0, 0, loc)
 }
 
-// IsOverdue reports whether an active task's schedule lies strictly before today (or before now if timed).
+// IsOverdue reports whether an active task's day lies before today. Like the
+// web and macOS clients it is day-based: a task due at 15:00 today is still a
+// "today" task at 21:00, not an overdue one.
 func IsOverdue(t api.Task, now time.Time, loc *time.Location) bool {
 	if !IsActive(t.Status) {
 		return false
@@ -131,11 +134,7 @@ func IsOverdue(t api.Task, now time.Time, loc *time.Location) bool {
 	if ref == nil {
 		return false
 	}
-	today := startOfDay(now, loc)
-	if t.AllDay || (ref.In(loc).Hour() == 0 && ref.In(loc).Minute() == 0 && ref.In(loc).Second() == 0) {
-		return startOfDay(*ref, loc).Before(today)
-	}
-	return ref.In(loc).Before(now.In(loc))
+	return startOfDay(*ref, loc).Before(startOfDay(now, loc))
 }
 
 func isTodayOrOverdue(t api.Task, now time.Time, loc *time.Location) bool {
@@ -162,8 +161,10 @@ func isUpcoming(t api.Task, now time.Time, loc *time.Location) bool {
 	return ref.In(loc).Before(horizon)
 }
 
+// isInbox means "not yet filed into a category", as on web and macOS: a task
+// captured with a parsed time ("今晚9点前…") stays in the inbox it was added to.
 func isInbox(t api.Task) bool {
-	return IsActive(t.Status) && t.StartTime == nil && t.DueDate == nil && len(t.Categories) == 0
+	return IsActive(t.Status) && len(t.Categories) == 0
 }
 
 // HasCategory reports whether task belongs to categoryID.
@@ -370,16 +371,29 @@ func FormatTaskDate(t api.Task, now time.Time, loc *time.Location) (string, bool
 	return fmt.Sprintf("%d/%d/%d%s", localRef.Year(), int(localRef.Month()), localRef.Day(), timeSuffix), overdue
 }
 
+// PriorityLabel uses the server's scale shared with web and macOS:
+// -1=低, 0=普通, 1=高. Older Android builds wrote 2/3 for 中/高; any positive
+// value reads as 高, as the other clients do.
 func PriorityLabel(priority int) string {
-	switch priority {
-	case 1:
-		return "低"
-	case 2:
-		return "中"
-	case 3:
+	switch {
+	case priority > 0:
 		return "高"
+	case priority < 0:
+		return "低"
 	default:
-		return "无"
+		return "普通"
+	}
+}
+
+// NormalizePriority clamps any stored value onto -1/0/1.
+func NormalizePriority(priority int) int {
+	switch {
+	case priority > 0:
+		return 1
+	case priority < 0:
+		return -1
+	default:
+		return 0
 	}
 }
 
@@ -405,7 +419,7 @@ func FilterLabel(filter Filter) string {
 	case FilterInbox:
 		return "收件箱"
 	case FilterUpcoming:
-		return "即将到来"
+		return "最近7天"
 	case FilterCompleted:
 		return "已完成"
 	case FilterCancelled:

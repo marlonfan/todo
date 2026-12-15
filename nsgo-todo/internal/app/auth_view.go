@@ -85,7 +85,7 @@ func authView(cx *core.Scope, state *AppState) core.Node {
 	inputStyle := core.Style{
 		Height:       core.Pt(44),
 		FontSize:     15,
-		CornerRadius: 10,
+		CornerRadius: 8,
 		Padding:      core.Symmetric(0, 12),
 	}
 
@@ -108,26 +108,26 @@ func authView(cx *core.Scope, state *AppState) core.Node {
 					Gap:            20,
 				},
 				Children: []core.Node{
-					// Warm Editorial Brand Header
+					// V5 Tech Blue Brand Header
 					core.View{
 						Style: core.Style{AlignItems: core.AlignCenter, Gap: 10},
 						Children: []core.Node{
 							core.View{
 								Style: core.Style{
-									Width:          core.Pt(56),
-									Height:         core.Pt(56),
-									CornerRadius:   16,
+									Width:          core.Pt(54),
+									Height:         core.Pt(54),
+									CornerRadius:   14,
 									AlignItems:     core.AlignCenter,
 									JustifyContent: core.JustifyCenter,
 								},
 								StyleFunc: ui.Filled(colors.AccentFill),
 								Children: []core.Node{
-									ui.Icon(lucide.ListTodo, 28, colors.OnAccent),
+									ui.Icon(lucide.ListTodo, 26, colors.OnAccent),
 								},
 							},
 							core.Text{
 								Content:   "Todo",
-								Style:     core.Style{FontSize: 26, FontWeight: ui.Semibold, LineHeight: 32},
+								Style:     core.Style{FontSize: 25, FontWeight: ui.Semibold, LineHeight: 32},
 								StyleFunc: ui.Colored(colors.Text),
 							},
 							core.Text{
@@ -138,13 +138,13 @@ func authView(cx *core.Scope, state *AppState) core.Node {
 						},
 					},
 
-					// Elevated Warm Editorial Auth Card
+					// Crisp Tech Blue Auth Form Container
 					core.View{
 						Style: core.Style{
 							Width:        core.Pct(100),
 							MaxWidth:     core.Pt(420),
-							CornerRadius: 16,
-							Padding:      core.All(20),
+							CornerRadius: 12,
+							Padding:      core.All(18),
 							Gap:          14,
 						},
 						StyleFunc: func() core.Style { return floatingCardStyle(cx) },
@@ -154,7 +154,7 @@ func authView(cx *core.Scope, state *AppState) core.Node {
 								Style: core.Style{
 									Direction:    core.Row,
 									Padding:      core.All(3),
-									CornerRadius: 10,
+									CornerRadius: 8,
 									Gap:          4,
 								},
 								StyleFunc: ui.Filled(colors.Inset),

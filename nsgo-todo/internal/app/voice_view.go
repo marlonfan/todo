@@ -880,7 +880,7 @@ func voiceOverlayView(cx *core.Scope, vc *voiceController, openManualWithText fu
 					StyleFunc: func() core.Style {
 						bg := core.RGBA(0x1C1917, 0.72)
 						if vc.cancelZone.Get() {
-							bg = core.RGBA(0x3B1612, 0.78)
+							bg = core.RGBA(0x450A0A, 0.78)
 						}
 						return core.Style{Background: bg}
 					},
@@ -1051,10 +1051,10 @@ func voiceRecordingCard(cx *core.Scope, vc *voiceController) core.Node {
 					bars := vc.waveBars.Get()
 					cancel := vc.cancelZone.Get()
 					primary := colors.AccentFill()
-					warmGold := colors.Warn()
+					skyAccent := aiAccentColor(cx)
 					if cancel {
 						primary = colors.Danger()
-						warmGold = colors.Danger()
+						skyAccent = colors.Danger()
 					}
 
 					const count = 15
@@ -1072,7 +1072,7 @@ func voiceRecordingCard(cx *core.Scope, vc *voiceController) core.Node {
 						y := midY - bh/2
 						c := primary
 						if !cancel && i%3 == 1 && amp > 0.45 {
-							c = warmGold
+							c = skyAccent
 						}
 						if cancel {
 							c = ui.Alpha(c, 0.72)
@@ -1082,7 +1082,7 @@ func voiceRecordingCard(cx *core.Scope, vc *voiceController) core.Node {
 				},
 			},
 
-			// Live Real-Time Transcript Subtitle Box while holding
+			// Live Real-Time Transcript Subtitle Box while holding (#F0F9FF Sky Blue AI band)
 			core.Show{
 				When: func() bool {
 					return !vc.cancelZone.Get() && strings.TrimSpace(vc.transcript.Get()) != ""
@@ -1092,11 +1092,11 @@ func voiceRecordingCard(cx *core.Scope, vc *voiceController) core.Node {
 						Style: core.Style{
 							Width:        core.Pct(100),
 							Padding:      core.Symmetric(8, 12),
-							CornerRadius: 12,
+							CornerRadius: 10,
 							BorderWidth:  1,
 						},
 						StyleFunc: func() core.Style {
-							return core.Style{Background: colors.Inset(), BorderColor: colors.Line()}
+							return core.Style{Background: aiSoftColor(cx), BorderColor: ui.Alpha(aiAccentColor(cx), 0.25)}
 						},
 						Children: []core.Node{
 							core.Text{
@@ -1124,7 +1124,7 @@ func voiceRecordingCard(cx *core.Scope, vc *voiceController) core.Node {
 					if vc.cancelZone.Get() {
 						return core.Style{Background: ui.Alpha(colors.Danger(), 0.14)}
 					}
-					return core.Style{Background: ui.TintsOf(cx).Accent()}
+					return core.Style{Background: accentSoftColor(cx)}
 				},
 				Children: []core.Node{
 					core.Show{
@@ -1162,7 +1162,7 @@ func voiceProcessingCard(cx *core.Scope, vc *voiceController, colors ui.Colors) 
 		Style: core.Style{
 			Width:        core.Pct(100),
 			MaxWidth:     core.Pt(336),
-			CornerRadius: 22,
+			CornerRadius: 16,
 			Padding:      core.All(22),
 			AlignItems:   core.AlignCenter,
 			Gap:          14,
@@ -1178,9 +1178,9 @@ func voiceProcessingCard(cx *core.Scope, vc *voiceController, colors ui.Colors) 
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,
 				},
-				StyleFunc: func() core.Style { return core.Style{Background: ui.TintsOf(cx).Accent()} },
+				StyleFunc: func() core.Style { return core.Style{Background: aiSoftColor(cx)} },
 				Children: []core.Node{
-					spinningIcon(cx, lucide.RefreshCw, 24, colors.Accent, func() bool {
+					spinningIcon(cx, lucide.RefreshCw, 24, func() core.Color { return aiAccentColor(cx) }, func() bool {
 						st := vc.stage.Get()
 						return st == voiceTranscribing || st == voiceParsing
 					}),
@@ -1233,7 +1233,7 @@ func voiceProcessingCard(cx *core.Scope, vc *voiceController, colors ui.Colors) 
 				},
 			},
 
-			// Live transcript quote preview
+			// Live transcript quote preview (#F0F9FF Sky Blue AI band)
 			core.Show{
 				When: func() bool { return strings.TrimSpace(vc.transcript.Get()) != "" },
 				Then: func(*core.Scope) core.Node {
@@ -1241,13 +1241,13 @@ func voiceProcessingCard(cx *core.Scope, vc *voiceController, colors ui.Colors) 
 						Style: core.Style{
 							Width:        core.Pct(100),
 							Padding:      core.Symmetric(10, 12),
-							CornerRadius: 12,
+							CornerRadius: 10,
 							BorderWidth:  1,
 						},
 						StyleFunc: func() core.Style {
 							return core.Style{
-								Background:  colors.Inset(),
-								BorderColor: colors.Line(),
+								Background:  aiSoftColor(cx),
+								BorderColor: ui.Alpha(aiAccentColor(cx), 0.25),
 							}
 						},
 						Children: []core.Node{
@@ -1266,7 +1266,7 @@ func voiceProcessingCard(cx *core.Scope, vc *voiceController, colors ui.Colors) 
 				Variant: ui.ButtonOutline,
 				Size:    ui.SizeSmall,
 				OnPress: vc.dismiss,
-				Style:   core.Style{Margin: core.Edges{Top: 2}, CornerRadius: 10},
+				Style:   core.Style{Margin: core.Edges{Top: 2}, CornerRadius: 8},
 			},
 		},
 	}
@@ -1277,7 +1277,7 @@ func voiceErrorCard(cx *core.Scope, vc *voiceController, colors ui.Colors, openM
 		Style: core.Style{
 			Width:        core.Pct(100),
 			MaxWidth:     core.Pt(344),
-			CornerRadius: 20,
+			CornerRadius: 16,
 			Padding:      core.All(20),
 			Gap:          14,
 			BorderWidth:  1,
@@ -1418,445 +1418,452 @@ func voicePreviewSheet(cx *core.Scope, vc *voiceController) core.Node {
 		return "未设定时间"
 	}
 
-	return ui.Sheet{
-		Open: func() bool { return vc.stage.Get() == voicePreview },
-		OnClose: func() {
-			if vc.stage.GetUntracked() == voicePreview {
-				vc.dismiss()
-			}
-		},
-		Children: []core.Node{
-			core.View{
-				TestID: "voice-preview-sheet",
-				Style:  core.Style{Gap: 14, Padding: core.Edges{Top: 4, Bottom: 12}},
-				Children: []core.Node{
-					core.Text{
-						Content:   "语音任务预览",
-						Style:     core.Style{FontSize: 16.5, FontWeight: ui.Semibold},
-						StyleFunc: ui.Colored(colors.Text),
+	return v5Sheet(cx, func() bool { return vc.stage.Get() == voicePreview }, func() {
+		if vc.stage.GetUntracked() == voicePreview {
+			vc.dismiss()
+		}
+	},
+		core.View{
+			TestID: "voice-preview-sheet",
+			Style:  core.Style{Gap: 14, Padding: core.Edges{Top: 2, Bottom: 4}},
+			Children: []core.Node{
+				core.Text{
+					Content:   "语音任务预览",
+					Style:     core.Style{FontSize: 16.5, FontWeight: ui.Semibold},
+					StyleFunc: ui.Colored(colors.Text),
+				},
+				// Editable Transcript Box + Re-parse trigger (#F0F9FF Sky Blue AI band)
+				core.View{
+					Style: core.Style{
+						Padding:      core.All(12),
+						CornerRadius: 10,
+						BorderWidth:  1,
+						Gap:          8,
 					},
-					// Editable Transcript Box + Re-parse trigger
-					core.View{
-						Style: core.Style{
-							Padding:      core.All(12),
-							CornerRadius: 12,
-							BorderWidth:  1,
-							Gap:          8,
-						},
-						StyleFunc: func() core.Style {
-							return core.Style{Background: colors.Inset(), BorderColor: colors.Line()}
-						},
-						Children: []core.Node{
-							core.View{
-								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween, Gap: 8},
-								Children: []core.Node{
-									core.View{
-										Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6},
-										Children: []core.Node{
-											ui.Icon(lucide.AudioLines, 14, colors.Accent),
-											core.Text{
-												Content:   "语音转写原文（可修改后重新解析）",
-												Style:     core.Style{FontSize: 12, FontWeight: ui.Medium},
-												StyleFunc: ui.Colored(colors.Muted),
-											},
+					StyleFunc: func() core.Style {
+						return core.Style{Background: aiSoftColor(cx), BorderColor: ui.Alpha(aiAccentColor(cx), 0.28)}
+					},
+					Children: []core.Node{
+						core.View{
+							Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween, Gap: 8},
+							Children: []core.Node{
+								core.View{
+									Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6},
+									Children: []core.Node{
+										ui.Icon(lucide.AudioLines, 14, func() core.Color { return aiAccentColor(cx) }),
+										core.Text{
+											Content:   "语音转写原文（可修改后重新解析）",
+											Style:     core.Style{FontSize: 12, FontWeight: ui.Medium},
+											StyleFunc: ui.Colored(colors.Muted),
 										},
 									},
-									base.Button{
-										Label:   "重新解析",
-										OnPress: func(core.PressEvent) { vc.reparseTranscript() },
-										Style: core.Style{
-											Direction:    core.Row,
-											AlignItems:   core.AlignCenter,
-											Gap:          4,
-											Padding:      core.Symmetric(4, 9),
-											CornerRadius: 999,
-										},
-										StyleFunc: func() core.Style { return core.Style{Background: ui.TintsOf(cx).Accent()} },
-										Children: []core.Node{
-											ui.Icon(lucide.RefreshCw, 12, colors.Accent),
-											core.Text{
-												Content:   "重解析",
-												Style:     core.Style{FontSize: 11.5, FontWeight: ui.Medium},
-												StyleFunc: ui.Colored(colors.Accent),
-											},
+								},
+								base.Button{
+									Label:   "重新解析",
+									OnPress: func(core.PressEvent) { vc.reparseTranscript() },
+									Style: core.Style{
+										Direction:    core.Row,
+										AlignItems:   core.AlignCenter,
+										Gap:          4,
+										Padding:      core.Symmetric(4, 9),
+										CornerRadius: 8,
+									},
+									StyleFunc: func() core.Style { return core.Style{Background: accentSoftColor(cx)} },
+									Children: []core.Node{
+										ui.Icon(lucide.RefreshCw, 12, colors.Accent),
+										core.Text{
+											Content:   "重解析",
+											Style:     core.Style{FontSize: 11.5, FontWeight: ui.Medium},
+											StyleFunc: ui.Colored(colors.Accent),
 										},
 									},
 								},
 							},
-							ui.Input{
-								Value:       vc.transcript.Get,
-								OnChange:    vc.transcript.Set,
-								Multiline:   true,
-								Placeholder: "语音识别内容…",
-								Style:       core.Style{MinHeight: core.Pt(44), FontSize: 13.5},
-							},
+						},
+						ui.Input{
+							Value:       vc.transcript.Get,
+							OnChange:    vc.transcript.Set,
+							Multiline:   true,
+							Placeholder: "语音识别内容…",
+							Style:       core.Style{MinHeight: core.Pt(44), FontSize: 13.5},
 						},
 					},
+				},
 
-					// Scrollable Parsed Task Cards
-					smoothScroll(core.Scroll{
-						Style: core.Style{MaxHeight: core.Pt(400)},
-						Children: []core.Node{
-							core.View{
-								Style: core.Style{Gap: 12},
-								Children: []core.Node{
-									core.Each(
-										vc.drafts.Get,
-										func(d *voiceTaskDraft) int { return d.id },
-										func(cx *core.Scope, item func() *voiceTaskDraft, _ func() int) core.Node {
-											d := item()
-											return core.View{
-												Style: core.Style{
-													CornerRadius: 14,
-													Padding:      core.All(14),
-													Gap:          12,
-													BorderWidth:  1,
-												},
-												StyleFunc: func() core.Style {
-													s := cardStyle(cx)
-													if !d.included.Get() {
-														s.Opacity = core.Alpha(0.48)
-													}
-													return s
-												},
-												Children: []core.Node{
-													// Header row: Include toggle (if >1) + Editable Title
-													core.View{
-														Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8},
-														Children: []core.Node{
-															core.Show{
-																When: func() bool { return len(vc.drafts.Get()) > 1 },
-																Then: func(*core.Scope) core.Node {
-																	return base.Button{
-																		Label:   "选择创建此任务",
-																		OnPress: func(core.PressEvent) { d.included.Set(!d.included.GetUntracked()) },
-																		Style: core.Style{
-																			Width:          core.Pt(24),
-																			Height:         core.Pt(24),
-																			CornerRadius:   12,
-																			BorderWidth:    1.8,
-																			AlignItems:     core.AlignCenter,
-																			JustifyContent: core.JustifyCenter,
-																		},
-																		StyleFunc: func() core.Style {
-																			if d.included.Get() {
-																				return core.Style{Background: colors.AccentFill(), BorderColor: colors.AccentFill()}
-																			}
-																			return core.Style{Background: core.Transparent, BorderColor: colors.Border()}
-																		},
-																		Children: []core.Node{
-																			core.Show{
-																				When: d.included.Get,
-																				Then: func(*core.Scope) core.Node {
-																					return ui.Icon(lucide.Check, 13, colors.OnAccent)
-																				},
-																			},
-																		},
-																	}
-																},
-															},
-															core.View{
-																Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)},
-																Children: []core.Node{
-																	ui.Input{
-																		Value:       d.title.Get,
-																		OnChange:    d.title.Set,
-																		Placeholder: "任务标题",
-																		Style:       core.Style{Height: core.Pt(40), FontSize: 15.5, FontWeight: ui.Semibold},
-																	},
-																},
-															},
-														},
+				// Scrollable Parsed Task Rows with flush-left 3pt Tech Blue bar
+				boostedScroll(cx, core.Scroll{
+					Style: core.Style{MaxHeight: core.Pt(400)},
+					Children: []core.Node{
+						core.View{
+							Style: core.Style{Gap: 10},
+							Children: []core.Node{
+								core.Each(
+									vc.drafts.Get,
+									func(d *voiceTaskDraft) int { return d.id },
+									func(cx *core.Scope, item func() *voiceTaskDraft, _ func() int) core.Node {
+										d := item()
+										return core.View{
+											Style: core.Style{
+												CornerRadius: 10,
+												Padding:      core.Edges{Top: 12, Right: 12, Bottom: 12, Left: 14},
+												Gap:          10,
+												BorderWidth:  1,
+												Overflow:     core.Hidden,
+											},
+											StyleFunc: func() core.Style {
+												s := cardStyle(cx)
+												if !d.included.Get() {
+													s.Opacity = core.Alpha(0.48)
+												}
+												return s
+											},
+											Children: []core.Node{
+												core.View{
+													Style: core.Style{
+														Position: core.Absolute,
+														Top:      core.Pt(0),
+														Bottom:   core.Pt(0),
+														Left:     core.Pt(0),
+														Width:    core.Pt(3),
 													},
-
-													// Schedule & Recurrence Summary Badges
-													core.View{
-														Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 8},
-														Children: []core.Node{
-															// Time badge
-															core.View{
-																Style: core.Style{
-																	Direction:    core.Row,
-																	AlignItems:   core.AlignCenter,
-																	Gap:          5,
-																	Padding:      core.Symmetric(5, 10),
-																	CornerRadius: 999,
-																	BorderWidth:  1,
-																},
-																StyleFunc: func() core.Style {
-																	if d.startTime.Get() != nil || d.dueDate.Get() != nil {
-																		return core.Style{Background: ui.TintsOf(cx).Accent(), BorderColor: ui.Alpha(colors.Accent(), 0.25)}
-																	}
-																	return core.Style{Background: colors.Inset(), BorderColor: colors.Line()}
-																},
-																Children: []core.Node{
-																	ui.Icon(lucide.Calendar, 13, func() core.Color {
-																		if d.startTime.Get() != nil || d.dueDate.Get() != nil {
-																			return colors.Accent()
+													StyleFunc: ui.Filled(colors.Accent),
+												},
+												// Header row: Include toggle (if >1) + Editable Title
+												core.View{
+													Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8},
+													Children: []core.Node{
+														core.Show{
+															When: func() bool { return len(vc.drafts.Get()) > 1 },
+															Then: func(*core.Scope) core.Node {
+																return base.Button{
+																	Label:   "选择创建此任务",
+																	OnPress: func(core.PressEvent) { d.included.Set(!d.included.GetUntracked()) },
+																	Style: core.Style{
+																		Width:          core.Pt(24),
+																		Height:         core.Pt(24),
+																		CornerRadius:   12,
+																		BorderWidth:    1.8,
+																		AlignItems:     core.AlignCenter,
+																		JustifyContent: core.JustifyCenter,
+																	},
+																	StyleFunc: func() core.Style {
+																		if d.included.Get() {
+																			return core.Style{Background: colors.AccentFill(), BorderColor: colors.AccentFill()}
 																		}
-																		return colors.Muted()
-																	}),
-																	core.Text{
-																		ContentFunc: func() string { return formatPreviewSchedule(d) },
-																		Style:       core.Style{FontSize: 12.5, FontWeight: ui.Medium},
-																		StyleFunc: func() core.Style {
-																			if d.startTime.Get() != nil || d.dueDate.Get() != nil {
-																				return core.Style{Color: colors.Accent()}
-																			}
-																			return core.Style{Color: colors.Muted()}
+																		return core.Style{Background: core.Transparent, BorderColor: colors.Border()}
+																	},
+																	Children: []core.Node{
+																		core.Show{
+																			When: d.included.Get,
+																			Then: func(*core.Scope) core.Node {
+																				return ui.Icon(lucide.Check, 13, colors.OnAccent)
+																			},
 																		},
 																	},
-																},
+																}
 															},
-															// Clear time button if any time is set
-															core.Show{
-																When: func() bool { return d.startTime.Get() != nil || d.dueDate.Get() != nil },
-																Then: func(*core.Scope) core.Node {
-																	return base.Button{
-																		Label: "清除时间",
-																		OnPress: func(core.PressEvent) {
-																			d.startTime.Set(nil)
-																			d.endTime.Set(nil)
-																			d.dueDate.Set(nil)
-																			d.allDay.Set(false)
-																		},
-																		Style:     core.Style{Padding: core.Symmetric(4, 8), CornerRadius: 999},
-																		StyleFunc: func() core.Style { return core.Style{Background: colors.Inset()} },
-																		Children: []core.Node{
-																			core.Text{Content: "清除时间", Style: core.Style{FontSize: 11.5}, StyleFunc: ui.Colored(colors.Muted)},
-																		},
-																	}
-																},
-															},
-															// Recurrence pill if recurring
-															core.Show{
-																When: func() bool { return d.recurrenceRule.Get().Valid() },
-																Then: func(*core.Scope) core.Node {
-																	return core.View{
-																		Style: core.Style{
-																			Direction:    core.Row,
-																			AlignItems:   core.AlignCenter,
-																			Gap:          5,
-																			Padding:      core.Symmetric(5, 10),
-																			CornerRadius: 999,
-																			BorderWidth:  1,
-																		},
-																		StyleFunc: func() core.Style {
-																			return core.Style{Background: ui.TintsOf(cx).Up(), BorderColor: ui.Alpha(colors.Up(), 0.25)}
-																		},
-																		Children: []core.Node{
-																			core.Text{
-																				ContentFunc: func() string {
-																					return "↻ " + voice.RecurrenceSummary(d.recurrenceRule.Get(), d.recurrenceEndDate.Get(), loc)
-																				},
-																				Style:     core.Style{FontSize: 12.5, FontWeight: ui.Medium},
-																				StyleFunc: ui.Colored(colors.Up),
-																			},
-																			base.Button{
-																				Label: "取消重复",
-																				OnPress: func(core.PressEvent) {
-																					d.recurrenceRule.Set(nil)
-																					d.recurrenceEndDate.Set(nil)
-																				},
-																				Style: core.Style{Padding: core.All(2)},
-																				Children: []core.Node{
-																					ui.Icon(lucide.X, 12, colors.Up),
-																				},
-																			},
-																		},
-																	}
+														},
+														core.View{
+															Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)},
+															Children: []core.Node{
+																ui.Input{
+																	Value:       d.title.Get,
+																	OnChange:    d.title.Set,
+																	Placeholder: "任务标题",
+																	Style:       core.Style{Height: core.Pt(40), FontSize: 15.5, FontWeight: ui.Semibold},
 																},
 															},
 														},
 													},
+												},
 
-													// Priority Selector Chips
-													core.View{
-														Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6},
-														Children: func() []core.Node {
-															nodes := []core.Node{
+												// Schedule & Recurrence Summary Badges
+												core.View{
+													Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 8},
+													Children: []core.Node{
+														// Time badge
+														core.View{
+															Style: core.Style{
+																Direction:    core.Row,
+																AlignItems:   core.AlignCenter,
+																Gap:          5,
+																Padding:      core.Symmetric(5, 9),
+																CornerRadius: 8,
+																BorderWidth:  1,
+															},
+															StyleFunc: func() core.Style {
+																if d.startTime.Get() != nil || d.dueDate.Get() != nil {
+																	return core.Style{Background: accentSoftColor(cx), BorderColor: ui.Alpha(colors.Accent(), 0.25)}
+																}
+																return core.Style{Background: colors.Inset(), BorderColor: colors.Line()}
+															},
+															Children: []core.Node{
+																ui.Icon(lucide.Calendar, 13, func() core.Color {
+																	if d.startTime.Get() != nil || d.dueDate.Get() != nil {
+																		return colors.Accent()
+																	}
+																	return colors.Muted()
+																}),
 																core.Text{
-																	Content:   "优先级",
-																	Style:     core.Style{FontSize: 12, FontWeight: ui.Medium, Margin: core.Edges{Right: 2}},
-																	StyleFunc: ui.Colored(colors.Muted),
-																},
-															}
-															for _, p := range []int{0, 1, 2, 3} {
-																prio := p
-																active := func() bool { return d.priority.Get() == prio }
-																nodes = append(nodes, base.Button{
-																	Label: "优先级 " + domain.PriorityLabel(prio),
-																	OnPress: func(core.PressEvent) {
-																		d.priority.Set(prio)
-																		cx.PlayHaptic(core.HapticSelection)
+																	ContentFunc: func() string { return formatPreviewSchedule(d) },
+																	Style:       core.Style{FontSize: 12.5, FontWeight: ui.Medium},
+																	StyleFunc: func() core.Style {
+																		if d.startTime.Get() != nil || d.dueDate.Get() != nil {
+																			return core.Style{Color: colors.Accent()}
+																		}
+																		return core.Style{Color: colors.Muted()}
 																	},
+																},
+															},
+														},
+														// Clear time button if any time is set
+														core.Show{
+															When: func() bool { return d.startTime.Get() != nil || d.dueDate.Get() != nil },
+															Then: func(*core.Scope) core.Node {
+																return base.Button{
+																	Label: "清除时间",
+																	OnPress: func(core.PressEvent) {
+																		d.startTime.Set(nil)
+																		d.endTime.Set(nil)
+																		d.dueDate.Set(nil)
+																		d.allDay.Set(false)
+																	},
+																	Style:     core.Style{Padding: core.Symmetric(4, 8), CornerRadius: 999},
+																	StyleFunc: func() core.Style { return core.Style{Background: colors.Inset()} },
+																	Children: []core.Node{
+																		core.Text{Content: "清除时间", Style: core.Style{FontSize: 11.5}, StyleFunc: ui.Colored(colors.Muted)},
+																	},
+																}
+															},
+														},
+														// Recurrence pill if recurring
+														core.Show{
+															When: func() bool { return d.recurrenceRule.Get().Valid() },
+															Then: func(*core.Scope) core.Node {
+																return core.View{
 																	Style: core.Style{
 																		Direction:    core.Row,
 																		AlignItems:   core.AlignCenter,
-																		Gap:          4,
-																		Padding:      core.Symmetric(4, 10),
+																		Gap:          5,
+																		Padding:      core.Symmetric(5, 10),
 																		CornerRadius: 999,
 																		BorderWidth:  1,
 																	},
 																	StyleFunc: func() core.Style {
-																		if active() {
-																			return core.Style{Background: colors.AccentFill(), BorderColor: colors.AccentFill()}
-																		}
-																		return core.Style{Background: colors.Inset(), BorderColor: colors.Line()}
+																		return core.Style{Background: ui.TintsOf(cx).Up(), BorderColor: ui.Alpha(colors.Up(), 0.25)}
 																	},
 																	Children: []core.Node{
-																		core.View{
-																			Style: core.Style{Width: core.Pt(6), Height: core.Pt(6), CornerRadius: 3},
-																			StyleFunc: func() core.Style {
-																				if active() {
-																					return core.Style{Background: colors.OnAccent()}
-																				}
-																				return core.Style{Background: priorityColor(cx, prio)}
-																			},
-																		},
 																		core.Text{
-																			Content: domain.PriorityLabel(prio),
-																			Style:   core.Style{FontSize: 12, FontWeight: ui.Medium},
-																			StyleFunc: func() core.Style {
-																				if active() {
-																					return core.Style{Color: colors.OnAccent()}
-																				}
-																				return core.Style{Color: colors.Text()}
+																			ContentFunc: func() string {
+																				return "↻ " + voice.RecurrenceSummary(d.recurrenceRule.Get(), d.recurrenceEndDate.Get(), loc)
+																			},
+																			Style:     core.Style{FontSize: 12.5, FontWeight: ui.Medium},
+																			StyleFunc: ui.Colored(colors.Up),
+																		},
+																		base.Button{
+																			Label: "取消重复",
+																			OnPress: func(core.PressEvent) {
+																				d.recurrenceRule.Set(nil)
+																				d.recurrenceEndDate.Set(nil)
+																			},
+																			Style: core.Style{Padding: core.All(2)},
+																			Children: []core.Node{
+																				ui.Icon(lucide.X, 12, colors.Up),
 																			},
 																		},
 																	},
-																})
-															}
-															return nodes
-														}(),
-													},
-
-													// Category Multi-Select Chips
-													core.Show{
-														When: func() bool { return len(vc.state.viewCache.Get().Categories) > 0 },
-														Then: func(*core.Scope) core.Node {
-															return core.View{
-																Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 6},
-																Children: []core.Node{
-																	core.Text{
-																		Content:   "分类",
-																		Style:     core.Style{FontSize: 12, FontWeight: ui.Medium, Margin: core.Edges{Right: 2}},
-																		StyleFunc: ui.Colored(colors.Muted),
-																	},
-																	core.Each(
-																		func() []api.Category { return vc.state.viewCache.Get().Categories },
-																		func(c api.Category) int64 { return c.ID },
-																		func(cx *core.Scope, cat func() api.Category, _ func() int) core.Node {
-																			selected := func() bool { return slices.Contains(d.categoryIDs.Get(), cat().ID) }
-																			return base.Button{
-																				LabelFunc: func() string { return "分类 " + cat().Name },
-																				OnPress: func(core.PressEvent) {
-																					id := cat().ID
-																					cur := append([]int64(nil), d.categoryIDs.GetUntracked()...)
-																					if idx := slices.Index(cur, id); idx >= 0 {
-																						cur = append(cur[:idx], cur[idx+1:]...)
-																					} else {
-																						cur = append(cur, id)
-																					}
-																					d.categoryIDs.Set(cur)
-																					cx.PlayHaptic(core.HapticSelection)
-																				},
-																				Style: core.Style{
-																					Direction:    core.Row,
-																					AlignItems:   core.AlignCenter,
-																					Gap:          4,
-																					Padding:      core.Symmetric(4, 10),
-																					CornerRadius: 999,
-																					BorderWidth:  1,
-																				},
-																				StyleFunc: func() core.Style {
-																					if selected() {
-																						return core.Style{Background: ui.TintsOf(cx).Accent(), BorderColor: colors.Accent()}
-																					}
-																					return core.Style{Background: colors.Inset(), BorderColor: colors.Line()}
-																				},
-																				Children: []core.Node{
-																					core.Text{
-																						ContentFunc: func() string {
-																							c := cat()
-																							if c.Emoji != "" {
-																								return c.Emoji + " " + c.Name
-																							}
-																							return c.Name
-																						},
-																						Style: core.Style{FontSize: 12, FontWeight: ui.Medium},
-																						StyleFunc: func() core.Style {
-																							if selected() {
-																								return core.Style{Color: colors.Accent()}
-																							}
-																							return core.Style{Color: colors.Text()}
-																						},
-																					},
-																				},
-																			}
-																		},
-																	),
-																},
-															}
+																}
+															},
 														},
 													},
+												},
 
-													// Editable Description / Notes
-													ui.Input{
-														Value:       d.description.Get,
-														OnChange:    d.description.Set,
-														Multiline:   true,
-														Placeholder: "补充说明 / 备注（可选，支持 Markdown）",
-														Style:       core.Style{MinHeight: core.Pt(46), FontSize: 13},
+												// Priority Selector Chips
+												core.View{
+													Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6},
+													Children: func() []core.Node {
+														nodes := []core.Node{
+															core.Text{
+																Content:   "优先级",
+																Style:     core.Style{FontSize: 12, FontWeight: ui.Medium, Margin: core.Edges{Right: 2}},
+																StyleFunc: ui.Colored(colors.Muted),
+															},
+														}
+														for _, p := range []int{1, 0, -1} {
+															prio := p
+															active := func() bool { return d.priority.Get() == prio }
+															nodes = append(nodes, base.Button{
+																Label: "优先级 " + domain.PriorityLabel(prio),
+																OnPress: func(core.PressEvent) {
+																	d.priority.Set(prio)
+																	cx.PlayHaptic(core.HapticSelection)
+																},
+																Style: core.Style{
+																	Direction:    core.Row,
+																	AlignItems:   core.AlignCenter,
+																	Gap:          4,
+																	Padding:      core.Symmetric(4, 9),
+																	CornerRadius: 8,
+																	BorderWidth:  1,
+																},
+																StyleFunc: func() core.Style {
+																	if active() {
+																		return core.Style{Background: colors.AccentFill(), BorderColor: colors.AccentFill()}
+																	}
+																	return core.Style{Background: colors.Inset(), BorderColor: colors.Line()}
+																},
+																Children: []core.Node{
+																	core.View{
+																		Style: core.Style{Width: core.Pt(6), Height: core.Pt(6), CornerRadius: 3},
+																		StyleFunc: func() core.Style {
+																			if active() {
+																				return core.Style{Background: colors.OnAccent()}
+																			}
+																			return core.Style{Background: priorityColor(cx, prio)}
+																		},
+																	},
+																	core.Text{
+																		Content: domain.PriorityLabel(prio),
+																		Style:   core.Style{FontSize: 12, FontWeight: ui.Medium},
+																		StyleFunc: func() core.Style {
+																			if active() {
+																				return core.Style{Color: colors.OnAccent()}
+																			}
+																			return core.Style{Color: colors.Text()}
+																		},
+																	},
+																},
+															})
+														}
+														return nodes
+													}(),
+												},
+
+												// Category Multi-Select Chips
+												core.Show{
+													When: func() bool { return len(vc.state.viewCache.Get().Categories) > 0 },
+													Then: func(*core.Scope) core.Node {
+														return core.View{
+															Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 6},
+															Children: []core.Node{
+																core.Text{
+																	Content:   "分类",
+																	Style:     core.Style{FontSize: 12, FontWeight: ui.Medium, Margin: core.Edges{Right: 2}},
+																	StyleFunc: ui.Colored(colors.Muted),
+																},
+																core.Each(
+																	func() []api.Category { return vc.state.viewCache.Get().Categories },
+																	func(c api.Category) int64 { return c.ID },
+																	func(cx *core.Scope, cat func() api.Category, _ func() int) core.Node {
+																		selected := func() bool { return slices.Contains(d.categoryIDs.Get(), cat().ID) }
+																		return base.Button{
+																			LabelFunc: func() string { return "分类 " + cat().Name },
+																			OnPress: func(core.PressEvent) {
+																				id := cat().ID
+																				cur := append([]int64(nil), d.categoryIDs.GetUntracked()...)
+																				if idx := slices.Index(cur, id); idx >= 0 {
+																					cur = append(cur[:idx], cur[idx+1:]...)
+																				} else {
+																					cur = append(cur, id)
+																				}
+																				d.categoryIDs.Set(cur)
+																				cx.PlayHaptic(core.HapticSelection)
+																			},
+																			Style: core.Style{
+																				Direction:    core.Row,
+																				AlignItems:   core.AlignCenter,
+																				Gap:          4,
+																				Padding:      core.Symmetric(4, 9),
+																				CornerRadius: 8,
+																				BorderWidth:  1,
+																			},
+																			StyleFunc: func() core.Style {
+																				if selected() {
+																					return core.Style{Background: accentSoftColor(cx), BorderColor: colors.Accent()}
+																				}
+																				return core.Style{Background: colors.Inset(), BorderColor: colors.Line()}
+																			},
+																			Children: []core.Node{
+																				core.Text{
+																					ContentFunc: func() string {
+																						c := cat()
+																						if c.Emoji != "" {
+																							return c.Emoji + " " + c.Name
+																						}
+																						return c.Name
+																					},
+																					Style: core.Style{FontSize: 12, FontWeight: ui.Medium},
+																					StyleFunc: func() core.Style {
+																						if selected() {
+																							return core.Style{Color: colors.Accent()}
+																						}
+																						return core.Style{Color: colors.Text()}
+																					},
+																				},
+																			},
+																		}
+																	},
+																),
+															},
+														}
 													},
 												},
-											}
-										},
-									),
-								},
+
+												// Editable Description / Notes
+												ui.Input{
+													Value:       d.description.Get,
+													OnChange:    d.description.Set,
+													Multiline:   true,
+													Placeholder: "补充说明 / 备注（可选，支持 Markdown）",
+													Style:       core.Style{MinHeight: core.Pt(46), FontSize: 13},
+												},
+											},
+										}
+									},
+								),
 							},
 						},
-					}),
+					},
+				}),
 
-					// Footer Confirmation Buttons
-					core.View{
-						Style: core.Style{Direction: core.Row, Gap: 10, Padding: core.Edges{Top: 4}},
-						Children: []core.Node{
-							ui.Button{
-								Text:    "取消",
-								Variant: ui.ButtonOutline,
-								OnPress: vc.dismiss,
-								Style:   core.Style{FlexGrow: 1, Height: core.Pt(44), CornerRadius: 11},
+				// Footer Confirmation Buttons
+				core.View{
+					Style: core.Style{Direction: core.Row, Gap: 10, Padding: core.Edges{Top: 4}},
+					Children: []core.Node{
+						ui.Button{
+							Text:    "取消",
+							Variant: ui.ButtonOutline,
+							OnPress: vc.dismiss,
+							Style:   core.Style{FlexGrow: 1, Height: core.Pt(44), CornerRadius: 11},
+						},
+						base.Button{
+							Label:   "确认创建",
+							TestID:  "voice-preview-confirm",
+							OnPress: func(core.PressEvent) { vc.confirmCreateAll() },
+							Style: core.Style{
+								FlexGrow:       2,
+								Height:         core.Pt(44),
+								CornerRadius:   11,
+								AlignItems:     core.AlignCenter,
+								JustifyContent: core.JustifyCenter,
 							},
-							base.Button{
-								Label:   "确认创建",
-								TestID:  "voice-preview-confirm",
-								OnPress: func(core.PressEvent) { vc.confirmCreateAll() },
-								Style: core.Style{
-									FlexGrow:       2,
-									Height:         core.Pt(44),
-									CornerRadius:   11,
-									AlignItems:     core.AlignCenter,
-									JustifyContent: core.JustifyCenter,
-								},
-								StyleFunc: ui.Filled(colors.AccentFill),
-								Children: []core.Node{
-									core.Text{
-										ContentFunc: func() string {
-											n := 0
-											for _, d := range vc.drafts.Get() {
-												if d.included.Get() && strings.TrimSpace(d.title.Get()) != "" {
-													n++
-												}
+							StyleFunc: ui.Filled(colors.AccentFill),
+							Children: []core.Node{
+								core.Text{
+									ContentFunc: func() string {
+										n := 0
+										for _, d := range vc.drafts.Get() {
+											if d.included.Get() && strings.TrimSpace(d.title.Get()) != "" {
+												n++
 											}
-											if n > 1 {
-												return fmt.Sprintf("确认创建 (%d 项)", n)
-											}
-											return "确认创建"
-										},
-										Style:     core.Style{FontSize: 15, FontWeight: ui.Semibold},
-										StyleFunc: ui.Colored(colors.OnAccent),
+										}
+										if n > 1 {
+											return fmt.Sprintf("确认创建 (%d 项)", n)
+										}
+										return "确认创建"
 									},
+									Style:     core.Style{FontSize: 15, FontWeight: ui.Semibold},
+									StyleFunc: ui.Colored(colors.OnAccent),
 								},
 							},
 						},
@@ -1864,7 +1871,7 @@ func voicePreviewSheet(cx *core.Scope, vc *voiceController) core.Node {
 				},
 			},
 		},
-	}
+	)
 }
 
 func formatRelativeDay(target, now time.Time) string {
@@ -1923,277 +1930,271 @@ func voiceAISettingsSheet(cx *core.Scope, state *AppState) core.Node {
 		aiModel.Set(ac.ModelID)
 	})
 
-	return ui.Sheet{
-		Open:    state.voiceSettingsOpen.Get,
-		OnClose: func() { state.voiceSettingsOpen.Set(false) },
-		Children: []core.Node{
-			core.View{
-				TestID: "voice-ai-settings-sheet",
-				Style:  core.Style{Gap: 12},
-				Children: []core.Node{
-					core.Text{
-						Content:   "语音识别与 AI 解析设置",
-						Style:     core.Style{FontSize: 16.5, FontWeight: ui.Semibold},
-						StyleFunc: ui.Colored(colors.Text),
-					},
-					smoothScroll(core.Scroll{
-						Style: core.Style{MaxHeight: core.Pt(500)},
-						Children: []core.Node{
-							core.View{
-								Style: core.Style{Gap: 16, Padding: core.Edges{Top: 4, Bottom: 16}},
-								Children: []core.Node{
-									// Section 1: Doubao IME ASR
-									core.View{
-										Style: core.Style{
-											CornerRadius: 14,
-											Padding:      core.All(14),
-											Gap:          10,
-											BorderWidth:  1,
+	return v5Sheet(cx, state.voiceSettingsOpen.Get, func() { state.voiceSettingsOpen.Set(false) },
+		core.View{
+			TestID: "voice-ai-settings-sheet",
+			Style:  core.Style{Gap: 12},
+			Children: []core.Node{
+				core.Text{
+					Content:   "语音识别与 AI 解析设置",
+					Style:     core.Style{FontSize: 16.5, FontWeight: ui.Semibold},
+					StyleFunc: ui.Colored(colors.Text),
+				},
+				boostedScroll(cx, core.Scroll{
+					Style: core.Style{MaxHeight: core.Pt(500)},
+					Children: []core.Node{
+						core.View{
+							Style: core.Style{Gap: 16, Padding: core.Edges{Top: 4, Bottom: 16}},
+							Children: []core.Node{
+								// Section 1: Doubao IME ASR (Full-Bleed inside Sheet)
+								core.View{
+									Style: core.Style{
+										Gap:     10,
+										Padding: core.Edges{Bottom: 14},
+										Borders: core.Edges{Bottom: 1},
+									},
+									StyleFunc: func() core.Style {
+										return core.Style{BorderColors: core.EdgeColors{Bottom: colors.Line()}}
+									},
+									Children: []core.Node{
+										core.View{
+											Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween},
+											Children: []core.Node{
+												core.View{
+													Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6},
+													Children: []core.Node{
+														ui.Icon(lucide.Mic, 16, colors.Accent),
+														core.Text{
+															Content:   "豆包输入法语音识别（ASR）",
+															Style:     core.Style{FontSize: 14.5, FontWeight: ui.Semibold},
+															StyleFunc: ui.Colored(colors.Text),
+														},
+													},
+												},
+												core.Text{
+													ContentFunc: func() string {
+														if state.doubaoConfig.Get().Ready() {
+															return "已配置"
+														}
+														return "未配置"
+													},
+													Style: core.Style{FontSize: 12, FontWeight: ui.Medium},
+													StyleFunc: func() core.Style {
+														if state.doubaoConfig.Get().Ready() {
+															return core.Style{Color: colors.Up()}
+														}
+														return core.Style{Color: colors.Warn()}
+													},
+												},
+											},
 										},
-										StyleFunc: func() core.Style { return cardStyle(cx) },
-										Children: []core.Node{
-											core.View{
-												Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween},
-												Children: []core.Node{
-													core.View{
-														Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6},
-														Children: []core.Node{
-															ui.Icon(lucide.Mic, 16, colors.Accent),
-															core.Text{
-																Content:   "豆包输入法语音识别（ASR）",
-																Style:     core.Style{FontSize: 14.5, FontWeight: ui.Semibold},
-																StyleFunc: ui.Colored(colors.Text),
-															},
+										core.Text{
+											Content:   "凭据仅加密保存在本机系统 Keystore 中，不上传至第三方。",
+											Style:     core.Style{FontSize: 12, LineHeight: 17},
+											StyleFunc: ui.Colored(colors.Muted),
+										},
+										ui.Input{
+											Value:       appID.Get,
+											OnChange:    appID.Set,
+											Placeholder: "ASR_APP_ID（例如 685343）",
+											TestID:      "doubao-appid-input",
+											Style:       core.Style{Height: core.Pt(40), FontSize: 13.5, CornerRadius: 8},
+										},
+										ui.Input{
+											Value:       appKey.Get,
+											OnChange:    appKey.Set,
+											Masked:      true,
+											Placeholder: "ASR_APP_KEY",
+											TestID:      "doubao-appkey-input",
+											Style:       core.Style{Height: core.Pt(40), FontSize: 13.5, CornerRadius: 8},
+										},
+										ui.Input{
+											Value:       deviceID.Get,
+											OnChange:    deviceID.Set,
+											Placeholder: "ASR_DEVICE_ID（10~24 位数字）",
+											TestID:      "doubao-deviceid-input",
+											Style:       core.Style{Height: core.Pt(40), FontSize: 13.5, CornerRadius: 8},
+										},
+										core.View{
+											Style: core.Style{Direction: core.Row, Gap: 8},
+											Children: []core.Node{
+												core.View{
+													Style: core.Style{FlexGrow: 2, FlexShrink: 1, MinWidth: core.Pt(0)},
+													Children: []core.Node{
+														ui.Input{
+															Value:       host.Get,
+															OnChange:    host.Set,
+															Placeholder: voice.DefaultDoubaoHost,
+															Style:       core.Style{Height: core.Pt(38), FontSize: 12.5, CornerRadius: 8},
 														},
 													},
-													core.Text{
-														ContentFunc: func() string {
-															if state.doubaoConfig.Get().Ready() {
-																return "已配置"
-															}
-															return "未配置"
-														},
-														Style: core.Style{FontSize: 12, FontWeight: ui.Medium},
-														StyleFunc: func() core.Style {
-															if state.doubaoConfig.Get().Ready() {
-																return core.Style{Color: colors.Up()}
-															}
-															return core.Style{Color: colors.Warn()}
+												},
+												core.View{
+													Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)},
+													Children: []core.Node{
+														ui.Input{
+															Value:       path.Get,
+															OnChange:    path.Set,
+															Placeholder: voice.DefaultDoubaoPath,
+															Style:       core.Style{Height: core.Pt(38), FontSize: 12.5, CornerRadius: 8},
 														},
 													},
 												},
 											},
-											core.Text{
-												Content:   "凭据仅加密保存在本机系统 Keystore 中，不上传至第三方。",
-												Style:     core.Style{FontSize: 12, LineHeight: 17},
-												StyleFunc: ui.Colored(colors.Muted),
+										},
+										ui.Button{
+											Text:    "加密保存豆包语音配置",
+											Variant: ui.ButtonPrimary,
+											TestID:  "doubao-save-btn",
+											OnPress: func() {
+												_ = state.SaveDoubaoConfig(voice.DoubaoConfig{
+													AppID:    appID.GetUntracked(),
+													AppKey:   appKey.GetUntracked(),
+													DeviceID: deviceID.GetUntracked(),
+													Host:     host.GetUntracked(),
+													Path:     path.GetUntracked(),
+													Language: "zh",
+												})
 											},
-											ui.Input{
-												Value:       appID.Get,
-												OnChange:    appID.Set,
-												Placeholder: "ASR_APP_ID（例如 685343）",
-												TestID:      "doubao-appid-input",
-												Style:       core.Style{Height: core.Pt(40), FontSize: 13.5},
-											},
-											ui.Input{
-												Value:       appKey.Get,
-												OnChange:    appKey.Set,
-												Masked:      true,
-												Placeholder: "ASR_APP_KEY",
-												TestID:      "doubao-appkey-input",
-												Style:       core.Style{Height: core.Pt(40), FontSize: 13.5},
-											},
-											ui.Input{
-												Value:       deviceID.Get,
-												OnChange:    deviceID.Set,
-												Placeholder: "ASR_DEVICE_ID（10~24 位数字）",
-												TestID:      "doubao-deviceid-input",
-												Style:       core.Style{Height: core.Pt(40), FontSize: 13.5},
-											},
-											core.View{
-												Style: core.Style{Direction: core.Row, Gap: 8},
-												Children: []core.Node{
-													core.View{
-														Style: core.Style{FlexGrow: 2, FlexShrink: 1, MinWidth: core.Pt(0)},
-														Children: []core.Node{
-															ui.Input{
-																Value:       host.Get,
-																OnChange:    host.Set,
-																Placeholder: voice.DefaultDoubaoHost,
-																Style:       core.Style{Height: core.Pt(38), FontSize: 12.5},
-															},
-														},
-													},
-													core.View{
-														Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)},
-														Children: []core.Node{
-															ui.Input{
-																Value:       path.Get,
-																OnChange:    path.Set,
-																Placeholder: voice.DefaultDoubaoPath,
-																Style:       core.Style{Height: core.Pt(38), FontSize: 12.5},
-															},
-														},
-													},
-												},
-											},
-											ui.Button{
-												Text:    "加密保存豆包语音配置",
-												Variant: ui.ButtonPrimary,
-												TestID:  "doubao-save-btn",
-												OnPress: func() {
-													_ = state.SaveDoubaoConfig(voice.DoubaoConfig{
-														AppID:    appID.GetUntracked(),
-														AppKey:   appKey.GetUntracked(),
-														DeviceID: deviceID.GetUntracked(),
-														Host:     host.GetUntracked(),
-														Path:     path.GetUntracked(),
-														Language: "zh",
-													})
-												},
-												Style: core.Style{Width: core.Pct(100), Height: core.Pt(42), CornerRadius: 10},
-											},
+											Style: core.Style{Width: core.Pct(100), Height: core.Pt(42), CornerRadius: 10},
 										},
 									},
+								},
 
-									// Section 2: LLM AI Config (synced with todo backend /api/ai/config)
-									core.View{
-										Style: core.Style{
-											CornerRadius: 14,
-											Padding:      core.All(14),
-											Gap:          10,
-											BorderWidth:  1,
-										},
-										StyleFunc: func() core.Style { return cardStyle(cx) },
-										Children: []core.Node{
-											core.View{
-												Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween, Gap: 8},
-												Children: []core.Node{
-													core.View{
-														Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6},
-														Children: []core.Node{
-															ui.Icon(lucide.Bot, 16, colors.Accent),
-															core.Text{
-																Content:   "大模型解析（复用服务端 AI）",
-																Style:     core.Style{FontSize: 14.5, FontWeight: ui.Semibold},
-																StyleFunc: ui.Colored(colors.Text),
-															},
+								// Section 2: LLM AI Config (synced with todo backend /api/ai/config)
+								core.View{
+									Style: core.Style{
+										Gap:     10,
+										Padding: core.Edges{Top: 2},
+									},
+									Children: []core.Node{
+										core.View{
+											Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween, Gap: 8},
+											Children: []core.Node{
+												core.View{
+													Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6},
+													Children: []core.Node{
+														ui.Icon(lucide.Bot, 16, func() core.Color { return aiAccentColor(cx) }),
+														core.Text{
+															Content:   "大模型解析（复用服务端 AI）",
+															Style:     core.Style{FontSize: 14.5, FontWeight: ui.Semibold},
+															StyleFunc: ui.Colored(colors.Text),
 														},
 													},
-													base.Button{
-														Label:   "从服务器同步",
-														OnPress: func(core.PressEvent) { state.RefreshAIConfig(true) },
-														Style: core.Style{
-															Direction:    core.Row,
-															AlignItems:   core.AlignCenter,
-															Gap:          4,
-															Padding:      core.Symmetric(4, 9),
-															CornerRadius: 999,
-														},
-														StyleFunc: func() core.Style { return core.Style{Background: ui.TintsOf(cx).Accent()} },
-														Children: []core.Node{
-															spinningIcon(cx, lucide.RefreshCw, 12, colors.Accent, state.aiConfigBusy.Get),
-															core.Text{
-																Content:   "拉取配置",
-																Style:     core.Style{FontSize: 11.5, FontWeight: ui.Medium},
-																StyleFunc: ui.Colored(colors.Accent),
-															},
+												},
+												base.Button{
+													Label:   "从服务器同步",
+													OnPress: func(core.PressEvent) { state.RefreshAIConfig(true) },
+													Style: core.Style{
+														Direction:    core.Row,
+														AlignItems:   core.AlignCenter,
+														Gap:          4,
+														Padding:      core.Symmetric(4, 9),
+														CornerRadius: 8,
+													},
+													StyleFunc: func() core.Style { return core.Style{Background: accentSoftColor(cx)} },
+													Children: []core.Node{
+														spinningIcon(cx, lucide.RefreshCw, 12, colors.Accent, state.aiConfigBusy.Get),
+														core.Text{
+															Content:   "拉取配置",
+															Style:     core.Style{FontSize: 11.5, FontWeight: ui.Medium},
+															StyleFunc: ui.Colored(colors.Accent),
 														},
 													},
 												},
 											},
-											// Protocol selector pills
-											core.View{
-												Style: core.Style{Direction: core.Row, Gap: 8},
-												Children: func() []core.Node {
-													opts := []struct{ id, label string }{
-														{api.AIProtocolOpenAI, "OpenAI 兼容"},
-														{api.AIProtocolAnthropic, "Anthropic"},
-													}
-													nodes := make([]core.Node, 0, len(opts))
-													for _, o := range opts {
-														opt := o
-														active := func() bool { return aiProto.Get() == opt.id }
-														nodes = append(nodes, base.Button{
-															Label: opt.label,
-															OnPress: func(core.PressEvent) {
-																prev := aiProto.GetUntracked()
-																aiProto.Set(opt.id)
-																curBase := strings.TrimSpace(aiBase.GetUntracked())
-																if curBase == "" || curBase == api.DefaultAIBaseURL(prev) {
-																	aiBase.Set(api.DefaultAIBaseURL(opt.id))
-																}
-																cx.PlayHaptic(core.HapticSelection)
-															},
-															Style: core.Style{
-																Padding:      core.Symmetric(6, 12),
-																CornerRadius: 999,
-																BorderWidth:  1,
-															},
-															StyleFunc: func() core.Style {
-																if active() {
-																	return core.Style{Background: colors.AccentFill(), BorderColor: colors.AccentFill()}
-																}
-																return core.Style{Background: colors.Inset(), BorderColor: colors.Line()}
-															},
-															Children: []core.Node{
-																core.Text{
-																	Content: opt.label,
-																	Style:   core.Style{FontSize: 12.5, FontWeight: ui.Medium},
-																	StyleFunc: func() core.Style {
-																		if active() {
-																			return core.Style{Color: colors.OnAccent()}
-																		}
-																		return core.Style{Color: colors.Text()}
-																	},
+										},
+										// Protocol selector pills
+										core.View{
+											Style: core.Style{Direction: core.Row, Gap: 8},
+											Children: func() []core.Node {
+												opts := []struct{ id, label string }{
+													{api.AIProtocolOpenAI, "OpenAI 兼容"},
+													{api.AIProtocolAnthropic, "Anthropic"},
+												}
+												nodes := make([]core.Node, 0, len(opts))
+												for _, o := range opts {
+													opt := o
+													active := func() bool { return aiProto.Get() == opt.id }
+													nodes = append(nodes, base.Button{
+														Label: opt.label,
+														OnPress: func(core.PressEvent) {
+															prev := aiProto.GetUntracked()
+															aiProto.Set(opt.id)
+															curBase := strings.TrimSpace(aiBase.GetUntracked())
+															if curBase == "" || curBase == api.DefaultAIBaseURL(prev) {
+																aiBase.Set(api.DefaultAIBaseURL(opt.id))
+															}
+															cx.PlayHaptic(core.HapticSelection)
+														},
+														Style: core.Style{
+															Padding:      core.Symmetric(6, 12),
+															CornerRadius: 8,
+															BorderWidth:  1,
+														},
+														StyleFunc: func() core.Style {
+															if active() {
+																return core.Style{Background: colors.AccentFill(), BorderColor: colors.AccentFill()}
+															}
+															return core.Style{Background: colors.Inset(), BorderColor: colors.Border()}
+														},
+														Children: []core.Node{
+															core.Text{
+																Content: opt.label,
+																Style:   core.Style{FontSize: 12.5, FontWeight: ui.Medium},
+																StyleFunc: func() core.Style {
+																	if active() {
+																		return core.Style{Color: colors.OnAccent()}
+																	}
+																	return core.Style{Color: colors.Text()}
 																},
 															},
-														})
-													}
-													return nodes
-												}(),
+														},
+													})
+												}
+												return nodes
+											}(),
+										},
+										ui.Input{
+											Value:       aiBase.Get,
+											OnChange:    aiBase.Set,
+											Placeholder: "API Base URL（例如 https://api.openai.com/v1）",
+											Style:       core.Style{Height: core.Pt(40), FontSize: 13.5, CornerRadius: 8},
+										},
+										ui.Input{
+											Value:       aiKey.Get,
+											OnChange:    aiKey.Set,
+											Masked:      true,
+											Placeholder: "API Key",
+											Style:       core.Style{Height: core.Pt(40), FontSize: 13.5, CornerRadius: 8},
+										},
+										ui.Input{
+											Value:       aiModel.Get,
+											OnChange:    aiModel.Set,
+											Placeholder: "Model ID（例如 gpt-4o-mini / claude-sonnet-4）",
+											Style:       core.Style{Height: core.Pt(40), FontSize: 13.5, CornerRadius: 8},
+										},
+										ui.Button{
+											Text:     "保存并同步大模型配置",
+											Variant:  ui.ButtonOutline,
+											Disabled: state.aiConfigBusy.Get,
+											OnPress: func() {
+												cur := state.aiConfig.GetUntracked()
+												cur.Protocol = aiProto.GetUntracked()
+												cur.BaseURL = aiBase.GetUntracked()
+												cur.APIKey = aiKey.GetUntracked()
+												cur.ModelID = aiModel.GetUntracked()
+												state.SaveAIConfig(cur)
 											},
-											ui.Input{
-												Value:       aiBase.Get,
-												OnChange:    aiBase.Set,
-												Placeholder: "API Base URL（例如 https://api.openai.com/v1）",
-												Style:       core.Style{Height: core.Pt(40), FontSize: 13.5},
-											},
-											ui.Input{
-												Value:       aiKey.Get,
-												OnChange:    aiKey.Set,
-												Masked:      true,
-												Placeholder: "API Key",
-												Style:       core.Style{Height: core.Pt(40), FontSize: 13.5},
-											},
-											ui.Input{
-												Value:       aiModel.Get,
-												OnChange:    aiModel.Set,
-												Placeholder: "Model ID（例如 gpt-4o-mini / claude-sonnet-4）",
-												Style:       core.Style{Height: core.Pt(40), FontSize: 13.5},
-											},
-											ui.Button{
-												Text:     "保存并同步大模型配置",
-												Variant:  ui.ButtonOutline,
-												Disabled: state.aiConfigBusy.Get,
-												OnPress: func() {
-													cur := state.aiConfig.GetUntracked()
-													cur.Protocol = aiProto.GetUntracked()
-													cur.BaseURL = aiBase.GetUntracked()
-													cur.APIKey = aiKey.GetUntracked()
-													cur.ModelID = aiModel.GetUntracked()
-													state.SaveAIConfig(cur)
-												},
-												Style: core.Style{Width: core.Pct(100), Height: core.Pt(42), CornerRadius: 10},
-											},
+											Style: core.Style{Width: core.Pct(100), Height: core.Pt(42), CornerRadius: 10},
 										},
 									},
 								},
 							},
 						},
-					}),
-				},
+					},
+				}),
 			},
 		},
-	}
+	)
 }

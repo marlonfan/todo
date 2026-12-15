@@ -222,7 +222,7 @@ func TestParseTasksWithLLMOpenAIAndAnthropic(t *testing.T) {
 		t.Fatalf("expected 1 task, got %d", len(tasks))
 	}
 	got := tasks[0]
-	if got.Title != "项目周会" || got.Priority != 3 {
+	if got.Title != "项目周会" || got.Priority != 1 {
 		t.Fatalf("unexpected title/priority: %+v", got)
 	}
 	if len(got.CategoryIDs) != 1 || got.CategoryIDs[0] != 7 {
