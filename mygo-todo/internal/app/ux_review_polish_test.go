@@ -89,14 +89,16 @@ func TestCompletionHoldUndoAndReducedMotion(t *testing.T) {
 	if err := tt.Click("完成 完成可撤销任务"); err != nil {
 		t.Fatal(err)
 	}
-	// Retained during 360ms hold animation.
-	tt.Advance(200 * time.Millisecond)
-	if a.tasks[0].Status != "completed" || len(a.pendingToasts) != 0 && false {
+	// The row leaves at once and has fully collapsed within its exit time.
+	if a.tasks[0].Status != "completed" {
 		t.Fatalf("status not marked completed: %+v", a.tasks[0])
 	}
-	rowsMid := a.interactionTasks(a.tasks, "all", "", tt.Now())
-	if len(rowsMid) != 1 || rowsMid[0].Status != "completed" {
-		t.Fatalf("row left list before 360ms motionCompleteHold: %+v", rowsMid)
+	if rows := a.interactionTasks(a.tasks, "all", "", time.Now()); len(rows) != 0 {
+		t.Fatalf("completed row must leave the list on click: %+v", rows)
+	}
+	tt.Advance(motionRowExit + 20*time.Millisecond)
+	if tt.HasText("完成可撤销任务") && !tt.HasText("撤销") {
+		t.Fatalf("row still drawn after its exit: %v", tt.Texts())
 	}
 
 	// Undo toast restores task back to pending.

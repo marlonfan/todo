@@ -180,7 +180,7 @@ func (a *App) ensureViewCache(now time.Time) {
 		if date == nil {
 			date = task.DueDate
 		}
-		if date == nil && len(task.Categories) == 0 {
+		if len(task.Categories) == 0 {
 			counts["inbox"]++
 		}
 		if date != nil {

@@ -11,7 +11,13 @@ import (
 	"todo-native/internal/storage"
 )
 
-var applicationName = "Todo Native"
+var applicationName = "Todo"
+
+// profileName keeps MyGo's own profile (window state, single-instance lock
+// path) in the directory the app used before it was renamed to "Todo", away
+// from the Electron app's "Todo" profile. Task data lives in mygo-todo and
+// login secrets under the bundle identifier, so neither follows the name.
+var profileName = "Todo Native"
 
 type mygoSecrets struct{}
 
@@ -22,6 +28,9 @@ func (mygoSecrets) Delete(key string) error            { return mygo.Secrets.Del
 func main() {
 	// Keep Electron and Native Todo's profiles and single-instance locks apart.
 	mygo.App.SetName(applicationName)
+	if root, err := os.UserConfigDir(); err == nil {
+		mygo.App.SetPath(mygo.PathUserData, filepath.Join(root, profileName))
+	}
 	mygo.App.SetLanguages("zh-Hans")
 	if !mygo.App.RequestSingleInstanceLock() {
 		return

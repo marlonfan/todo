@@ -43,7 +43,8 @@ func (a *App) ensureQuickDraft() {
 	now := atClock(time.Now().In(a.location()), a.session.User.DefaultTaskStartTime)
 	a.quick.Draft = draftFrom(api.Task{}, now)
 	a.quick.Draft.End = now.Add(time.Hour)
-	if a.page == "today" {
+	// Dated lists pre-fill a date so a task added there stays in that list.
+	if a.page == "today" || a.page == "upcoming" {
 		a.quick.Draft.HasStart = true
 	}
 	for _, cat := range a.categories {
@@ -105,10 +106,56 @@ func (a *App) submitQuickTask() {
 		return
 	}
 	a.queueTask("POST", "/tasks", body, 0, func() {
+		if hint := a.quickAddDestinationHint(a.revealTaskID); hint != "" {
+			a.pushInfoToast(hint)
+		}
 		a.quick = quickAddState{Input: a.quick.Input, Open: true}
 		a.ensureQuickDraft()
 		a.quick.Input.Focus()
 	})
+}
+
+// quickAddDestinationHint names the list a quick-added task went to when the
+// current list does not show it, e.g. "明天…" typed while viewing 今天, so a
+// new task never silently disappears.
+func (a *App) quickAddDestinationHint(taskID int64) string {
+	if taskID == 0 {
+		return ""
+	}
+	now := time.Now().In(a.location())
+	for _, task := range a.cachedTaskList(a.page, "", now) {
+		if task.ID == taskID {
+			return ""
+		}
+	}
+	var created *api.Task
+	for i := range a.tasks {
+		if a.tasks[i].ID == taskID {
+			created = &a.tasks[i]
+			break
+		}
+	}
+	if created == nil {
+		return ""
+	}
+	one := []api.Task{*created}
+	for _, page := range []string{"today", "upcoming", "inbox"} {
+		if len(filteredTasks(one, page, "", now)) > 0 {
+			for _, p := range pages {
+				if p.id == page {
+					return "已添加到「" + p.title + "」"
+				}
+			}
+		}
+	}
+	if len(created.Categories) > 0 {
+		for _, cat := range a.categories {
+			if cat.ID == created.Categories[0].ID {
+				return "已添加到「" + cat.Name + "」"
+			}
+		}
+	}
+	return "已添加到「全部任务」"
 }
 
 func (a *App) expandQuickTask() {

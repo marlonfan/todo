@@ -42,8 +42,9 @@ func TestTaskInteractionRapidStatusAndInstanceIsolation(t *testing.T) {
 	completed.Status = "completed"
 	a.interaction.recordStatus(completed, "pending", "two", now.Add(time.Millisecond))
 	a.taskIntentFailed(storage.Mutation{ID: "one"}, errors.New("late rejection"))
+	// Completed rows leave at once; the restored instance stays pending.
 	rows := a.interactionTasks([]api.Task{first, second}, "all", "", now.Add(100*time.Millisecond))
-	if len(rows) != 2 || taskRowKey(rows[0]) != taskRowKey(first) || rows[0].Status != "pending" || rows[1].Status != "completed" {
+	if len(rows) != 1 || taskRowKey(rows[0]) != taskRowKey(first) || rows[0].Status != "pending" {
 		t.Fatalf("late failure changed newer intent: %+v", rows)
 	}
 	a.taskIntentFailed(storage.Mutation{ID: "other-instance"}, errors.New("instance rejection"))
@@ -65,16 +66,10 @@ func TestTaskInteractionCheckedFeedbackAndReducedMotion(t *testing.T) {
 			a.interaction.reduceMotion = reduced
 			a.interaction.recordStatus(task, "completed", "status", now)
 			task.Status = "completed"
-			rows := a.interactionTasks([]api.Task{task}, "all", "", now.Add(100*time.Millisecond))
-			if reduced {
-				if len(rows) != 0 {
-					t.Fatal("reduced motion retained departing row")
-				}
-			} else if len(rows) != 1 || rows[0].Status != "completed" {
-				t.Fatal("missing checked feedback", rows)
-			}
-			if got := a.interactionTasks([]api.Task{task}, "all", "", now.Add(motionCompleteHold+20*time.Millisecond)); len(got) != 0 {
-				t.Fatal("row did not leave filter", got)
+			// A completed row leaves the list in the same frame (it collapses
+			// out through its exit transition), with or without reduced motion.
+			if rows := a.interactionTasks([]api.Task{task}, "all", "", now); len(rows) != 0 {
+				t.Fatal("completed row must leave the list immediately", rows)
 			}
 			if got := a.interactionTasks([]api.Task{task}, "completed", "", now.Add(time.Second)); len(got) != 1 {
 				t.Fatal("completed view hid row", got)

@@ -1,4 +1,4 @@
-.PHONY: dense-ui-smoke dev test build build-windows-installer preview cross-build-check native-window-smoke designer-fixes-smoke title-editor-smoke linear-smoke empty-state-smoke smoke caldav-smoke notify-smoke account-smoke ai-smoke occurrence-smoke history-smoke calendar-drag-smoke task-actions-smoke sync-smoke incremental-smoke profile-offline-smoke category-offline-smoke category-backend-check calendar-export-check
+.PHONY: dense-ui-smoke dev test build install build-windows-installer preview cross-build-check native-window-smoke designer-fixes-smoke title-editor-smoke linear-smoke empty-state-smoke smoke caldav-smoke notify-smoke account-smoke ai-smoke occurrence-smoke history-smoke calendar-drag-smoke task-actions-smoke sync-smoke incremental-smoke profile-offline-smoke category-offline-smoke category-backend-check calendar-export-check
 CALENDAR_VALIDATOR_PYTHON ?= python3
 dev:
 	go tool mygo dev
@@ -6,6 +6,8 @@ test:
 	go test -race ./...
 build:
 	go tool mygo build
+install: build
+	./scripts/install-macos.sh
 build-windows-installer:
 	go tool mygo build -platform windows/amd64
 	@ls build/windows-amd64/mygo-todo-setup-*-amd64.exe >/dev/null
@@ -15,8 +17,8 @@ cross-build-check:
 	go tool mygo build -platform linux/amd64,linux/arm64,windows/amd64,windows/arm64 -skip-installer -o build/cross-check
 	@test -x build/cross-check/linux-amd64/mygo-todo
 	@test -x build/cross-check/linux-arm64/mygo-todo
-	@test -f 'build/cross-check/windows-amd64/Todo Native.exe'
-	@test -f 'build/cross-check/windows-arm64/Todo Native.exe'
+	@test -f 'build/cross-check/windows-amd64/Todo.exe'
+	@test -f 'build/cross-check/windows-arm64/Todo.exe'
 native-window-smoke:
 	@if [ "$$(uname -s)" = Darwin ] && ioreg -n Root -d1 2>/dev/null | grep -q 'CGSSessionScreenIsLocked.*Yes'; then echo 'macOS 当前已锁屏，请解锁后重跑 make native-window-smoke；测试尚未开始。'; exit 2; fi
 	go build -tags=e2e -o build/qa/todo-native-qa .

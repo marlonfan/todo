@@ -100,7 +100,13 @@ func (a *App) setTaskStatus(task api.Task, status string) {
 		return
 	}
 	a.interaction.recordStatus(task, status, op.ID, time.Now())
+	advance := task.InstanceID != "" && (status == "completed" || status == "skipped") &&
+		a.selectedOccurrence != nil && taskRowKey(*a.selectedOccurrence) == taskRowKey(task)
 	a.updateSelectedStatus(task, status)
+	if advance {
+		a.occurrenceAdvance = &occurrenceAdvance{from: task, until: time.Now().Add(occurrenceAdvanceWait)}
+		a.advanceOccurrenceIfReady()
+	}
 	a.updateTray()
 	a.scheduleTaskSync()
 	if beforeTask.Status == "pending" && status != "pending" {

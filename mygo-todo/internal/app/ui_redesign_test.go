@@ -285,8 +285,8 @@ func TestAntiFlickerSyncAndStableRowGeometry(t *testing.T) {
 	}
 	keyBefore := a.stableTaskKey(orderedBefore[0])
 	newRowBefore, ok := tt.Access("任务行 新创建的置顶任务")
-	if !ok || newRowBefore.Bounds.H != 52 {
-		t.Fatalf("pending outbox task should keep crisp 52px row height without 待同步 bounce: %+v", newRowBefore)
+	if !ok || newRowBefore.Bounds.H != taskSingleRowHeight {
+		t.Fatalf("pending outbox task should keep crisp single-line row height without 待同步 bounce: %+v", newRowBefore)
 	}
 
 	// Mark sent and apply server receipt assigning positive ID = 500

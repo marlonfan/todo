@@ -23,10 +23,13 @@ const (
 	detailPropertiesWidth  = 224
 	toolbarHeight          = 50
 	navigationRowHeight    = 34
-	taskSingleRowHeight    = 52
-	taskMetaRowHeight      = 52
+	taskSingleRowHeight    = 40
+	taskRowPadY            = 4
+	taskRowTitleInsetTop   = 7 // centers an 18-unit title line on the 32-unit checkbox
 	taskRowTitleLineHeight = 18
-	taskRowTitleMaxLines   = 2
+	taskRowTitleMaxLines   = 1  // long titles truncate; the full title is in the detail pane and tooltip
+	taskRowActionsWidth    = 70 // drag handle 32 + gap 6 + more menu 32
+	taskRowMetaMaxWidth    = 176
 	controlHeight          = 30
 	controlRadius          = 6
 	popoverRadius          = 8

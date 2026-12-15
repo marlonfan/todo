@@ -155,7 +155,9 @@ func TestNativeTaskSearchEmptyAndLobePreview(t *testing.T) {
 	if err := tt.Click("关闭搜索"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("低优先级") {
+	// The low-priority hint lives in the trailing metadata of the selected
+	// row (TestTaskRowTrailingMetaSwapsWithActionsOnHover).
+	if !tt.HasText("完善原生客户端交互") || !tt.HasText("整理设计参考") {
 		t.Fatal(tt.Texts())
 	}
 	for _, dark := range []bool{false, true} {

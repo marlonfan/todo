@@ -57,8 +57,12 @@ func TestTaskRowTrailingHandleAndPointerPreview(t *testing.T) {
 					}
 					timeText, _ := taskRowTimeLabel(task, now, a.location(), page == "completed")
 					summary, ok := tt.Find(timeText)
-					if !ok || summary.X != title.Bounds.X {
-						t.Fatal("summary/title origins", summary, title.Bounds, tt.Texts())
+					// Metadata sits on the title's first line, trailing it on the right.
+					if !ok || summary.X < title.Bounds.X+title.Bounds.W || summary.Y < title.Bounds.Y || summary.Y+summary.H > titleText.Y+titleText.H+2 {
+						t.Fatal("summary must trail the title on the same line", summary, title.Bounds, titleText, tt.Texts())
+					}
+					if summary.X+summary.W > row.Bounds.X+row.Bounds.W-8+0.5 {
+						t.Fatal("summary spills past the row padding", summary, row.Bounds)
 					}
 					handle, hasHandle := tt.Access("拖动归类 " + task.Title)
 					if readOnly {
@@ -254,14 +258,14 @@ func TestTaskRowLongTitleWrapsCleanlyLikeTickTick(t *testing.T) {
 			}
 
 			baseMinH := float32(taskSingleRowHeight)
-			if tc.hasMeta {
-				baseMinH = taskMetaRowHeight
+			// Long titles stay on one line (ellipsis); the detail pane and the
+			// title tooltip show the full text.
+			if row.Bounds.H != baseMinH {
+				t.Fatalf("long title row must keep the single-line height %.0f, got %.1f", baseMinH, row.Bounds.H)
 			}
-			if row.Bounds.H <= baseMinH {
-				t.Fatalf("expected long title row to expand beyond single-line height %.0f, got %.1f", baseMinH, row.Bounds.H)
-			}
-			if row.Bounds.H > baseMinH+taskRowTitleLineHeight+4 {
-				t.Fatalf("expected wrapped row height to stay bounded to 2 lines, got %.1f", row.Bounds.H)
+			titleButton, _ := tt.Access(longTask.Title)
+			if !taskRowTitleOverflows(longTask.Title, 400, titleButton.Bounds.W) {
+				t.Fatalf("long title should be detected as truncated (tooltip shows it): %+v", titleButton)
 			}
 			if shortRow.Bounds.Y <= row.Bounds.Y+row.Bounds.H {
 				t.Fatalf("wrapped row overlapped following row: long=%+v short=%+v", row.Bounds, shortRow.Bounds)
@@ -273,7 +277,7 @@ func TestTaskRowLongTitleWrapsCleanlyLikeTickTick(t *testing.T) {
 			if !ok || !hasHandle || !hasMore {
 				t.Fatalf("missing row controls: check=%v handle=%v more=%v", ok, hasHandle, hasMore)
 			}
-			if check.Bounds.Y != row.Bounds.Y+6 || handle.Bounds.Y != row.Bounds.Y+6 || more.Bounds.Y != row.Bounds.Y+6 {
+			if check.Bounds.Y != row.Bounds.Y+taskRowPadY || handle.Bounds.Y != row.Bounds.Y+taskRowPadY || more.Bounds.Y != row.Bounds.Y+taskRowPadY {
 				t.Fatalf("controls must top-align with first line of wrapped title: rowY=%.1f check=%+v handle=%+v more=%+v",
 					row.Bounds.Y, check.Bounds, handle.Bounds, more.Bounds)
 			}
@@ -284,8 +288,12 @@ func TestTaskRowLongTitleWrapsCleanlyLikeTickTick(t *testing.T) {
 				if !ok {
 					t.Fatalf("missing metadata summary %q in %v", timeText, tt.Texts())
 				}
-				if summary.Y < row.Bounds.Y+6+6+2*taskRowTitleLineHeight {
-					t.Fatalf("metadata overlaps wrapped 2-line title: row=%+v summary=%+v", row.Bounds, summary)
+				titleText, _ := tt.Access(longTask.Title)
+				if summary.X < titleText.Bounds.X+titleText.Bounds.W {
+					t.Fatalf("metadata overlaps the truncated title: title=%+v summary=%+v", titleText.Bounds, summary)
+				}
+				if summary.Y > row.Bounds.Y+taskRowPadY+taskRowTitleInsetTop+taskRowTitleLineHeight {
+					t.Fatalf("metadata must align with the first title line: row=%+v summary=%+v", row.Bounds, summary)
 				}
 				if summary.Y+summary.H > row.Bounds.Y+row.Bounds.H {
 					t.Fatalf("metadata clipped outside wrapped row: row=%+v summary=%+v", row.Bounds, summary)

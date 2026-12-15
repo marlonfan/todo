@@ -17,6 +17,7 @@ func init() {
 	// QA can run beside the user's application with a separate instance lock.
 	if os.Getenv("TODO_NATIVE_QA") == "1" {
 		applicationName = "Todo Native QA"
+		profileName = applicationName
 		if path := os.Getenv("TODO_NATIVE_QA_SIZE_FILE"); path != "" {
 			mygo.App.OnWindowCreated(func(w *mygo.Window) {
 				// Resize the actual NSWindow through MyGo, avoiding Accessibility's

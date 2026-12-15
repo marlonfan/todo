@@ -173,6 +173,40 @@ func mergeTextSpans(spans []textSpan) []textSpan {
 	return merged
 }
 
+// reDeadlineSuffix matches "前/之前/以前" right after a parsed time
+// ("今晚9点前完成…", "周五之前提交…"). A bare "前" that starts a common word
+// ("周五前端评审", "明天前台签收") stays in the title.
+var (
+	reDeadlineSuffix   = regexp.MustCompile(`^\s*(之前|以前|前)`)
+	deadlineWordStarts = "端台面后期辈进往线景缀置提者任身列方额沿厅排夕天日年"
+)
+
+// extendDeadlineSuffix grows each time span over a directly following
+// deadline suffix, so the suffix leaves the title with the time it qualifies.
+func extendDeadlineSuffix(input string, spans []textSpan) []textSpan {
+	for i := range spans {
+		end := spans[i].end
+		if end <= 0 || end > len(input) {
+			continue
+		}
+		m := reDeadlineSuffix.FindStringSubmatchIndex(input[end:])
+		if m == nil {
+			continue
+		}
+		rest := input[end+m[1]:]
+		if input[end+m[2]:end+m[3]] == "前" && rest != "" {
+			if next := []rune(rest)[0]; strings.ContainsRune(deadlineWordStarts, next) {
+				continue
+			}
+		}
+		if i+1 < len(spans) && end+m[1] > spans[i+1].start {
+			continue
+		}
+		spans[i].end = end + m[1]
+	}
+	return spans
+}
+
 func cleanupTitleBySpans(input string, spans []textSpan) string {
 	if strings.TrimSpace(input) == "" {
 		return ""
@@ -775,7 +809,7 @@ func parseNaturalTimeFromTitle(title string, now time.Time, opts naturalTimeOpti
 		confidence = "medium"
 	}
 
-	merged := mergeTextSpans(allSpans)
+	merged := extendDeadlineSuffix(raw, mergeTextSpans(allSpans))
 	cleaned := cleanupTitleBySpans(raw, merged)
 	if cleaned == "" {
 		cleaned = raw

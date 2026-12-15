@@ -453,3 +453,22 @@ func TestLongTaskDetailNeverOverflowsTopOrBottom(t *testing.T) {
 		}
 	}
 }
+
+func TestNaturalTimeStripsDeadlineSuffixFromTitle(t *testing.T) {
+	loc, _ := time.LoadLocation("Asia/Shanghai")
+	now := time.Date(2026, 12, 15, 10, 0, 0, 0, loc)
+	opts := naturalTimeOptions{DefaultStart: "09:00"}
+	for _, tc := range []struct{ input, title string }{
+		{"今天晚上9点前完成供应商模式的供给内容准备沟通", "完成供应商模式的供给内容准备沟通"},
+		{"明天上午10点之前交报告", "交报告"},
+		{"周五以前 提交方案", "提交方案"},
+		{"交报告 明天10点前", "交报告"},
+		{"周五前端评审", "前端评审"},
+		{"明天前台签收快递", "前台签收快递"},
+	} {
+		res, ok := parseNaturalTimeFromTitle(tc.input, now, opts)
+		if !ok || res.CleanedTitle != tc.title {
+			t.Errorf("%q: got %+v, want title %q", tc.input, res, tc.title)
+		}
+	}
+}

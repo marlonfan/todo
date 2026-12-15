@@ -210,7 +210,7 @@ func (a *App) testSystemNotification() {
 		if !a.notificationsAvailable || !mygo.NotificationsSupported() {
 			return nil, errors.New("当前运行环境不支持系统通知，请使用对应平台的打包应用")
 		}
-		n := mygo.NewNotification(mygo.NotificationOptions{Title: "Todo Native", Body: "原生系统通知已连接。"})
+		n := mygo.NewNotification(mygo.NotificationOptions{Title: "Todo", Body: "原生系统通知已连接。"})
 		n.OnClick(a.Show)
 		err := n.ShowContext(ctx)
 		return func() { a.message = "测试通知已交给系统" }, err

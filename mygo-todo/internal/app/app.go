@@ -76,6 +76,7 @@ type App struct {
 	history                           api.OccurrencePage
 	historyFilter                     historyFilter
 	selectedOccurrence                *api.Task
+	occurrenceAdvance                 *occurrenceAdvance
 	occurrenceEditing                 bool
 	occurrenceSchedule                *occurrenceScheduleDraft
 	occurrenceScheduleBase            *occurrenceScheduleDraft
@@ -229,7 +230,7 @@ func New(store storage.Store) *App {
 
 func (a *App) mainWindowOptions(hidden bool) mygo.WindowOptions {
 	return mygo.WindowOptions{
-		Title:                "Todo Native",
+		Title:                "Todo",
 		Width:                1280,
 		Height:               800,
 		MinWidth:             900,

@@ -10,13 +10,17 @@ import (
 // MyGo automatically collapses motion when the OS "Reduce motion" preference
 // is active, while keeping opacity fades and color/shadow transitions smooth.
 const (
-	motionFast         = 120 * time.Millisecond
-	motionBase         = 200 * time.Millisecond
-	motionPopupEnter   = 150 * time.Millisecond
-	motionPopupExit    = 100 * time.Millisecond
-	motionDetailIn     = 90 * time.Millisecond
-	motionPageIn       = 120 * time.Millisecond
-	motionCompleteHold = 360 * time.Millisecond
+	motionFast       = 120 * time.Millisecond
+	motionBase       = 200 * time.Millisecond
+	motionPopupEnter = 150 * time.Millisecond
+	motionPopupExit  = 100 * time.Millisecond
+	motionDetailIn   = 90 * time.Millisecond
+	motionPageIn     = 120 * time.Millisecond
+	// Completing/skipping a row removes it in the same frame: no hold, it
+	// collapses out at once and the rows below close the gap right after.
+	motionCompleteHold = time.Duration(0)
+	motionRowMove      = 140 * time.Millisecond
+	motionRowExit      = 120 * time.Millisecond
 )
 
 func motionColorsFast() ui.ElementTransition {
@@ -51,12 +55,15 @@ func motionStructural() ui.ElementTransition {
 
 func motionRowLifecycle() ui.ElementTransition {
 	return ui.ElementTransition{
-		Animation: &ui.Snappy,
-		Position:  true,
-		Colors:    true,
-		Shadows:   true,
-		Enter:     &ui.Motion{Collapse: true},
-		Exit:      &ui.Motion{Collapse: true},
+		Duration:     motionRowMove,
+		Ease:         ui.EaseOut,
+		ExitDuration: motionRowExit,
+		ExitEase:     ui.EaseInOut,
+		Position:     true,
+		Colors:       true,
+		Shadows:      true,
+		Enter:        &ui.Motion{Collapse: true},
+		Exit:         &ui.Motion{Collapse: true},
 	}
 }
 

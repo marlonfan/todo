@@ -330,7 +330,7 @@ func (a *App) trayStatusTitle(now time.Time) string {
 
 func (a *App) trayToolTip(now time.Time) string {
 	if a.client == nil {
-		return "Todo Native · 未登录"
+		return "Todo · 未登录"
 	}
 	projected := projectTasks(a.tasks, a.nextOccurrences, a.history.Items)
 	todayTasks := a.interactionTasks(projected, "today", "", now)

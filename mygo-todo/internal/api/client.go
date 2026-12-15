@@ -64,9 +64,19 @@ func (e *ConnectionError) Error() string {
 func (e *ConnectionError) Unwrap() error { return e.Cause }
 
 func (e *Error) Error() string {
+	switch e.Message {
+	case "invalid credentials":
+		return "用户名或密码错误"
+	case "username already exists":
+		return "该用户名已被注册"
+	case "email already exists":
+		return "该邮箱已被注册"
+	}
 	switch e.Status {
 	case 401:
 		return "登录已失效，请重新登录"
+	case 429:
+		return "尝试次数过多，请稍后再试"
 	case 409:
 		return "任务与服务器版本冲突；本地修改已保留，请到同步页面处理"
 	}

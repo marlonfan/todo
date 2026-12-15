@@ -40,6 +40,7 @@ func (a *App) view(c *ui.Context) {
 		a.toastViewport(c)
 		return
 	}
+	a.advanceOccurrenceIfReady()
 	width, height := c.Size()
 	// Calendar and search may select tasks outside a list workspace. Promote
 	// their existing selection to the same in-window detail route once, so
@@ -564,7 +565,10 @@ func filteredTasks(tasks []api.Task, page, query string, now time.Time) []api.Ta
 		if date == nil {
 			date = task.DueDate
 		}
-		if page == "inbox" && (date != nil || len(task.Categories) > 0) {
+		// Inbox means "not yet filed into a category", matching the web client.
+		// A date parsed from quick capture ("今晚9点前…") must not hide the task
+		// from the list it was just added to.
+		if page == "inbox" && len(task.Categories) > 0 {
 			continue
 		}
 		if page == "today" && (date == nil || !date.Before(start.AddDate(0, 0, 1))) {
@@ -661,7 +665,7 @@ func (a *App) emptyDetailOverview(c *ui.Context) {
 						ui.Text(c, "今日概览").FontSize(16).FontWeight(600).TextColor(t.TextPrimary)
 						ui.Text(c, dateLine).FontSize(12).TextColor(t.TextSecondary)
 					})
-					primaryButton(c, "新建任务").Tooltip("新建任务 "+shortcutHint("N")).OnClick(a.newTask)
+					primaryButton(c, "新建任务").Tooltip("新建任务 " + shortcutHint("N")).OnClick(a.newTask)
 				})
 
 				ui.Row(c).Gap(10).Children(func() {
@@ -802,7 +806,9 @@ func (a *App) taskListPane(c *ui.Context) {
 		if rowCount <= 250 {
 			listContainer = ui.Scroll(c.Key("task-list-scroll")).TrackScroll(&a.taskListScroll).Label("任务列表").Grow(1).MinHeight(0).ScrollbarInsets(14, 2, 16, 0)
 			listContainer.Children(func() {
-				ui.Column(c.Key("task-list-rows")).Padding(4, 8).Gap(3).FillWidth().Children(func() {
+				// Keyed by page: switching lists swaps the rows at once instead of
+				// running every row's collapse/expand lifecycle (a blinds effect).
+				ui.Column(c.Key("task-list-rows:"+a.page)).Padding(4, 8).Gap(3).FillWidth().Children(func() {
 					for i := 0; i < rowCount; i++ {
 						if hasMoreRow && i == len(displayRows) {
 							a.historyMoreButton(c)
@@ -873,7 +879,9 @@ func (a *App) taskListPane(c *ui.Context) {
 			a.revealTaskID = 0
 			listContainer = ui.Scroll(c.Key("task-list-scroll")).TrackScroll(&a.taskListScroll).Label("任务列表").Grow(1).MinHeight(0).ScrollbarInsets(14, 2, 16, 0)
 			listContainer.Children(func() {
-				ui.Column(c.Key("task-list-rows")).Padding(4, 8).Gap(3).FillWidth().Children(func() {
+				// Keyed by page: switching lists swaps the rows at once instead of
+				// running every row's collapse/expand lifecycle (a blinds effect).
+				ui.Column(c.Key("task-list-rows:"+a.page)).Padding(4, 8).Gap(3).FillWidth().Children(func() {
 					for i := range tasks {
 						task := tasks[i]
 						wrap := ui.Box(c.Key(a.stableTaskKey(task))).FillWidth().Transition(motionRowLifecycle())

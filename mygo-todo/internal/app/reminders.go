@@ -29,7 +29,7 @@ var ReminderDelivery reminders.Deliver = func(ctx context.Context, candidate rem
 	n.OnClick(func() { n.Close() })
 	if err := n.ShowContext(ctx); err != nil {
 		if errors.Is(err, mygo.ErrNotificationsDenied) {
-			return errors.New("系统通知权限未开启，请在系统设置中允许 Todo Native 发送通知")
+			return errors.New("系统通知权限未开启，请在系统设置中允许 Todo 发送通知")
 		}
 		if errors.Is(err, context.DeadlineExceeded) {
 			return errors.New("等待系统通知授权超时")

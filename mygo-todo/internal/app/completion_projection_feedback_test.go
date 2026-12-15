@@ -15,23 +15,10 @@ func TestCompletionFeedbackSurvivesFastOccurrenceProjectionReplacement(t *testin
 	next := before
 	next.InstanceID = "7_20261112"
 	next.OccurrenceDate = "2026-11-12"
-	// A fast server response has already removed today's occurrence from Next
-	// before the 180ms visual feedback period finishes.
-	visible := a.interactionTasks([]api.Task{next}, "all", "", now.Add(70*time.Millisecond))
-	found := false
-	for _, task := range visible {
-		if taskRowKey(task) == taskRowKey(before) {
-			found = true
-			if task.Status != "completed" {
-				t.Fatal("retained row lost checked feedback")
-			}
-		}
-	}
-	if !found || len(visible) != 2 {
-		t.Fatal("fast projection removed checked feedback early", visible)
-	}
-	visible = a.interactionTasks([]api.Task{next}, "all", "", now.Add(motionCompleteHold+20*time.Millisecond))
+	// A fast server response has already replaced today's occurrence in Next.
+	// The completed row is gone at once and only the next occurrence shows.
+	visible := a.interactionTasks([]api.Task{next}, "all", "", now)
 	if len(visible) != 1 || visible[0].InstanceID != next.InstanceID || len(a.interaction.statuses) != 0 {
-		t.Fatal("feedback did not end at its own identity boundary", visible)
+		t.Fatal("completed occurrence must give way to the next one immediately", visible)
 	}
 }

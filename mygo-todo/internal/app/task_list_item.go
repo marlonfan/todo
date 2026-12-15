@@ -131,11 +131,11 @@ func (a *App) taskListItemWithOpen(c *ui.Context, task api.Task, now time.Time, 
 	rowKey := a.stableTaskKey(task)
 	highlighted := !a.search.Open && a.highlightedTaskKey != "" && a.highlightedTaskKey == taskRowKey(task)
 
-	minHeight := float32(taskSingleRowHeight)
-	if hasMeta {
-		minHeight = taskMetaRowHeight
-	}
-	row := ui.Row(c.Key("task-row")).Label("任务行 "+task.Title).Gap(6).Padding(6, 8).MinHeight(minHeight).FillWidth().Shrink(0).
+	// One dense line for every task: title on the left, time/category on the
+	// right. Rows with and without metadata share the same height, so the inbox
+	// no longer shows a half-empty 52px row and dated rows no longer spend a
+	// second line on a short summary.
+	row := ui.Row(c.Key("task-row")).Label("任务行 "+task.Title).Gap(6).Padding(taskRowPadY, 8).MinHeight(taskSingleRowHeight).FillWidth().Shrink(0).
 		Radius(8).AlignItems(ui.Start).Background(ui.Transparent).
 		Transition(motionColorsShadowsFast()).
 		OnClick(open)
@@ -224,10 +224,6 @@ func (a *App) taskListItemWithOpen(c *ui.Context, task api.Task, now time.Time, 
 		}
 		button := ui.ButtonBase(c.Key("edit")).Label(titleLabel).Description(summaryDesc).Disabled(a.aiPanel != nil).
 			Grow(1).AlignSelf(ui.Stretch).AlignItems(ui.Start).MinWidth(0).MinHeight(32).Justify(ui.Start).Padding(0).OnClick(open)
-		if !task.ReadOnly {
-			// Reserve only the trailing hover control, outside the title target.
-			button.Margin(0, 38, 0, 0)
-		}
 		if taskRowTitleOverflows(task.Title, titleWeight, button.Bounds().W) {
 			button.Tooltip(task.Title)
 		}
@@ -256,13 +252,15 @@ func (a *App) taskListItemWithOpen(c *ui.Context, task api.Task, now time.Time, 
 			row.Background(t.BgHover)
 		}
 
-		rowFocusedOrHovered := selected || row.Hovered() || row.FocusWithin()
-		metaColor := t.TextTertiary.Alpha(0.85)
-		if rowFocusedOrHovered {
+		// Hover controls replace the trailing metadata in place (mail-list
+		// style) instead of permanently reserving an empty strip for them.
+		actionsVisible := row.Hovered()
+		metaColor := t.TextTertiary
+		if selected {
 			metaColor = t.TextSecondary
 		}
 		button.Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Padding(6, 0, 0, 0).Gap(2).Justify(ui.Start).Children(func() {
+			ui.Column(c).Grow(1).MinWidth(0).Padding(taskRowTitleInsetTop, 0, 3, 0).Justify(ui.Start).Children(func() {
 				titleWrap := ui.Box(c.Key("title-wrap")).FillWidth().MinWidth(0)
 				_, completingHold := a.interaction.statuses[taskRowKey(task)]
 				animateStrike := done && completingHold && !a.interaction.reduceMotion
@@ -272,7 +270,7 @@ func (a *App) taskListItemWithOpen(c *ui.Context, task api.Task, now time.Time, 
 				}
 				var strikeProgress float32
 				if animateStrike {
-					strikeProgress = titleWrap.AnimateTo("strike", strikeTarget, ui.Animation{Duration: 240 * time.Millisecond, Ease: ui.EaseOut})
+					strikeProgress = titleWrap.AnimateTo("strike", strikeTarget, ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut})
 				} else {
 					strikeProgress = titleWrap.Jump("strike", strikeTarget)
 				}
@@ -302,57 +300,77 @@ func (a *App) taskListItemWithOpen(c *ui.Context, task api.Task, now time.Time, 
 					}
 				})
 
-				if hasMeta {
-					ui.Row(c.Key("task-summary")).Gap(5).Height(14).AlignItems(ui.Center).MinWidth(0).Children(func() {
-						wrote := false
-						sep := func() {
-							if wrote {
-								ui.Text(c, "·").FontSize(fontAux).FixedLineHeight(14).TextColor(t.TextTertiary.Alpha(0.70)).SingleLine().Shrink(0).AccessHidden(true)
-							}
-						}
-						if timeText != "" {
-							if overdue {
-								ui.Text(c.Key("overdue-date"), timeText).FontSize(fontAux).FixedLineHeight(14).FontWeight(500).FontFeatures("tnum").TextColor(t.Danger).SingleLine().Shrink(0)
-							} else {
-								ui.Text(c, timeText).FontSize(fontAux).FixedLineHeight(14).FontFeatures("tnum").TextColor(metaColor).SingleLine().Shrink(0)
-							}
-							wrote = true
-						}
-						if recurring {
-							ui.Icon(c, lucide.Repeat()).Size(10.5, 10.5).TextColor(metaColor).Shrink(0).AccessHidden(true)
-							if !wrote {
-								ui.Text(c, "重复").FontSize(fontAux).FixedLineHeight(14).TextColor(metaColor).SingleLine().Shrink(0)
-							}
-							wrote = true
-						}
-						if primaryCat != "" {
-							sep()
-							ui.Text(c, primaryCat).FontSize(fontAux).FixedLineHeight(14).TextColor(metaColor).SingleLine().Shrink(1).MinWidth(0)
-							if extraCats > 0 && rowFocusedOrHovered {
-								ui.Text(c, fmt.Sprintf("+%d", extraCats)).FontSize(10).FixedLineHeight(14).FontFeatures("tnum").TextColor(t.TextTertiary).SingleLine().Shrink(0)
-							}
-							wrote = true
-						}
-						if blockedSync {
-							sep()
-							ui.Text(c, "同步受阻").FontSize(fontAux).FixedLineHeight(14).FontWeight(500).TextColor(t.Warning).SingleLine().Shrink(0)
-							wrote = true
-						}
-						if lowPriority && rowFocusedOrHovered {
-							sep()
-							ui.Text(c, "低优先级").FontSize(fontAux).FixedLineHeight(14).TextColor(t.TextTertiary).SingleLine().Shrink(0)
-							wrote = true
-						}
-						if task.ReadOnly {
-							sep()
-							ui.Text(c, "只读日历").FontSize(fontAux).FixedLineHeight(14).TextColor(t.TextTertiary).SingleLine().Shrink(0)
-						}
-					})
-				}
 			})
 		})
-		a.taskCategoryHandle(c, task, rowFocusedOrHovered, open)
-		ownsKeys = a.taskActions(c, task, rowFocusedOrHovered) || ownsKeys
+
+		// Trailing metadata: always at least as wide as the hover controls it
+		// trades places with, so the title never re-wraps on hover.
+		reserve := float32(taskRowActionsWidth)
+		if task.ReadOnly {
+			reserve = 32
+		}
+		meta := ui.Row(c.Key("task-summary")).Shrink(0).MinWidth(reserve).MaxWidth(taskRowMetaMaxWidth).Height(taskRowTitleLineHeight).
+			Margin(taskRowTitleInsetTop, 0, 0, 0).Gap(5).AlignItems(ui.Center).Justify(ui.End)
+		meta.Children(func() {
+			if !hasMeta {
+				return
+			}
+			text := func(key, value string, col ui.Color, weight int) ui.Element {
+				return ui.Text(c.Key(key), value).FontSize(fontAux).FixedLineHeight(14).FontWeight(weight).TextColor(col).SingleLine().Shrink(0)
+			}
+			wrote := false
+			sep := func() {
+				if wrote {
+					ui.Text(c, "·").FontSize(fontAux).FixedLineHeight(14).TextColor(t.TextTertiary.Alpha(0.70)).SingleLine().Shrink(0)
+				}
+				wrote = true
+			}
+			if blockedSync {
+				sep()
+				text("sync-blocked", "同步受阻", t.Warning, 500)
+			}
+			if lowPriority && (selected || row.Hovered() || row.FocusWithin()) {
+				sep()
+				text("low-priority", "低优先级", t.TextTertiary, 400)
+			}
+			if task.ReadOnly {
+				sep()
+				text("read-only", "只读日历", t.TextTertiary, 400)
+			}
+			if primaryCat != "" {
+				sep()
+				ui.Text(c.Key("category"), primaryCat).FontSize(fontAux).FixedLineHeight(14).TextColor(metaColor).SingleLine().Shrink(1).MinWidth(0)
+				if extraCats > 0 {
+					text("category-extra", fmt.Sprintf("+%d", extraCats), t.TextTertiary, 400).FontSize(10).FontFeatures("tnum")
+				}
+			}
+			if recurring || timeText != "" {
+				sep()
+			}
+			if recurring {
+				ui.Icon(c, lucide.Repeat()).Size(10.5, 10.5).TextColor(metaColor).Shrink(0)
+				if timeText == "" {
+					text("recurring", "重复", metaColor, 400)
+				}
+			}
+			if timeText != "" {
+				if overdue {
+					text("overdue-date", timeText, t.Danger, 500).FontFeatures("tnum")
+				} else {
+					text("time", timeText, metaColor, 400).FontFeatures("tnum")
+				}
+			}
+		})
+
+		a.taskCategoryHandle(c, task, actionsVisible, open)
+		actionsOwnKeys := false
+		ui.Box(c.Key("task-actions-anchor")).Absolute().Right(8).Top(taskRowPadY).Children(func() {
+			actionsOwnKeys = a.taskActions(c, task, actionsVisible)
+		})
+		if actionsVisible || actionsOwnKeys {
+			meta.Opacity(0)
+		}
+		ownsKeys = actionsOwnKeys || ownsKeys
 	})
 	return ownsKeys
 }

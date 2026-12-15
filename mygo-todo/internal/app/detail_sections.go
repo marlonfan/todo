@@ -35,16 +35,16 @@ func animatedCheckmarkBox(c *ui.Context, box ui.Element, checked, wasChecked boo
 	}
 	scale := box.Keyframes("check-bounce", []ui.Keyframe{
 		{Value: 1.0},
-		{At: 60 * time.Millisecond, Value: 0.84, Ease: ui.EaseOut},
-		{At: 170 * time.Millisecond, Value: 1.14, Ease: ui.EaseOut},
-		{At: 260 * time.Millisecond, Value: 1.0, Ease: ui.EaseInOut},
+		{At: 40 * time.Millisecond, Value: 0.88, Ease: ui.EaseOut},
+		{At: 110 * time.Millisecond, Value: 1.08, Ease: ui.EaseOut},
+		{At: 170 * time.Millisecond, Value: 1.0, Ease: ui.EaseInOut},
 	}, ui.KeyframeOptions{Run: st.run})
 	if st.run > 0 && scale != 1 {
 		box.Scale(scale, scale)
 	}
 	progress := float32(1)
 	if st.animate && !c.Preferences().ReduceMotion {
-		progress = box.AnimateTo("check-draw", 1, ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut})
+		progress = box.AnimateTo("check-draw", 1, ui.Animation{Duration: 140 * time.Millisecond, Ease: ui.EaseOut})
 	} else {
 		progress = box.Jump("check-draw", 1)
 	}
