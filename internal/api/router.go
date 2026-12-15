@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"time"
 	"todo-app/internal/api/handler"
 	"todo-app/internal/api/middleware"
 	"todo-app/internal/config"
@@ -54,6 +55,8 @@ func (r *Router) Setup() *gin.Engine {
 
 	// CORS middleware
 	router.Use(middleware.CORS())
+	// Compress JSON / HTML / JS / CSS / iCalendar for clients that accept it.
+	router.Use(middleware.Gzip())
 
 	// Health check
 	router.GET("/health", func(c *gin.Context) {
@@ -87,8 +90,10 @@ func (r *Router) Setup() *gin.Engine {
 		// Auth routes (public)
 		auth := api.Group("/auth")
 		{
-			auth.POST("/register", r.authHandler.Register)
-			auth.POST("/login", r.authHandler.Login)
+			// Brute-force protection: 10 failed attempts per IP per 10 minutes.
+			throttle := middleware.NewAuthThrottle(10, 10*time.Minute).Handler()
+			auth.POST("/register", throttle, r.authHandler.Register)
+			auth.POST("/login", throttle, r.authHandler.Login)
 			auth.POST("/refresh", r.authHandler.Refresh)
 		}
 
