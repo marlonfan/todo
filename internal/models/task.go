@@ -92,15 +92,19 @@ type Task struct {
 	Revision              int64              `json:"revision" gorm:"not null;default:1;index"`
 	RecurrenceRule        *RecurrenceRule    `json:"recurrence_rule,omitempty" gorm:"type:text"`
 	RecurrenceEndDate     *time.Time         `json:"recurrence_end_date"`
-	CompletedAt           *time.Time         `json:"completed_at"`
-	DeletedAt             *time.Time         `json:"deleted_at"`
-	CreatedAt             time.Time          `json:"created_at" gorm:"autoCreateTime"`
-	UpdatedAt             time.Time          `json:"updated_at" gorm:"autoUpdateTime;index:idx_tasks_user_updated_id,priority:2"`
-	CalDAVUID             string             `json:"caldav_uid,omitempty" gorm:"size:255;index"`
-	CalDAVHref            string             `json:"caldav_href,omitempty" gorm:"size:255;index"`
-	ReadOnly              bool               `json:"read_only" gorm:"-"`
-	Source                string             `json:"source,omitempty" gorm:"-"`
-	ExternalRef           string             `json:"external_ref,omitempty" gorm:"-"`
+	// RecurrenceEnded marks a pending recurring series whose end date or
+	// count has passed with no unfinished occurrence left: nothing more will
+	// come of it. Computed on read, never stored.
+	RecurrenceEnded bool       `json:"recurrence_ended,omitempty" gorm:"-"`
+	CompletedAt     *time.Time `json:"completed_at"`
+	DeletedAt       *time.Time `json:"deleted_at"`
+	CreatedAt       time.Time  `json:"created_at" gorm:"autoCreateTime"`
+	UpdatedAt       time.Time  `json:"updated_at" gorm:"autoUpdateTime;index:idx_tasks_user_updated_id,priority:2"`
+	CalDAVUID       string     `json:"caldav_uid,omitempty" gorm:"size:255;index"`
+	CalDAVHref      string     `json:"caldav_href,omitempty" gorm:"size:255;index"`
+	ReadOnly        bool       `json:"read_only" gorm:"-"`
+	Source          string     `json:"source,omitempty" gorm:"-"`
+	ExternalRef     string     `json:"external_ref,omitempty" gorm:"-"`
 
 	// Relations
 	User       *User      `json:"user,omitempty" gorm:"foreignKey:UserID"`

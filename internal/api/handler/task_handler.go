@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -208,8 +209,12 @@ func (h *TaskHandler) Get(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 		return
 	}
+	one := []models.Task{*task}
+	if err := h.taskService.MarkEndedRecurringSeries(userID, one, time.Now()); err != nil {
+		log.Printf("Warning: failed to mark ended recurring series for user %d task %d: %v", userID, taskID, err)
+	}
 
-	c.JSON(http.StatusOK, task)
+	c.JSON(http.StatusOK, one[0])
 }
 
 func (h *TaskHandler) List(c *gin.Context) {
@@ -243,6 +248,20 @@ func (h *TaskHandler) List(c *gin.Context) {
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
+	}
+	if err := h.taskService.MarkEndedRecurringSeries(userID, tasks, time.Now()); err != nil {
+		log.Printf("Warning: failed to mark ended recurring series for user %d: %v", userID, err)
+	}
+	// "Pending" means something is still to do: an ended series has nothing
+	// left, so it is left out unless include_ended=true asks for it.
+	if filters["status"] == string(models.TaskStatusPending) && c.Query("include_ended") != "true" {
+		kept := tasks[:0]
+		for _, task := range tasks {
+			if !task.RecurrenceEnded {
+				kept = append(kept, task)
+			}
+		}
+		tasks = kept
 	}
 
 	c.JSON(http.StatusOK, tasks)

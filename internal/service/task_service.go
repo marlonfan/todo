@@ -304,6 +304,43 @@ func (s *TaskService) List(userID int64, filters map[string]interface{}) ([]mode
 	return s.taskRepo.List(userID, filters)
 }
 
+// MarkEndedRecurringSeries sets RecurrenceEnded on pending recurring series
+// that can produce nothing more: a bounded rule (end date or count) with no
+// unfinished occurrence left. Unbounded series never end, so a far-off next
+// occurrence can never be mistaken for an ended series. The series' stored
+// status stays as it is.
+func (s *TaskService) MarkEndedRecurringSeries(userID int64, tasks []models.Task, now time.Time) error {
+	candidates := false
+	for i := range tasks {
+		if isBoundedPendingSeries(&tasks[i]) {
+			candidates = true
+			break
+		}
+	}
+	if !candidates {
+		return nil
+	}
+	next, err := s.ListNextPendingOccurrences(userID, now)
+	if err != nil {
+		return err
+	}
+	live := make(map[int64]bool, len(next))
+	for _, item := range next {
+		live[item.TaskID] = true
+	}
+	for i := range tasks {
+		tasks[i].RecurrenceEnded = isBoundedPendingSeries(&tasks[i]) && !live[tasks[i].ID]
+	}
+	return nil
+}
+
+func isBoundedPendingSeries(task *models.Task) bool {
+	if task == nil || task.RecurrenceRule == nil || task.Status != models.TaskStatusPending {
+		return false
+	}
+	return task.RecurrenceEndDate != nil || task.RecurrenceRule.Count > 0
+}
+
 func (s *TaskService) ListOccurrences(
 	userID int64,
 	statuses []models.TaskStatus,
