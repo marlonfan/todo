@@ -4584,27 +4584,13 @@ html.todo-electron.todo-authenticated-layout:has(:is(
   animation: task-row-complete-feedback 0.1s ease-out both;
 }
 
+/* Completing a row collapses it in place (like the macOS client) so the rows
+   below close the gap smoothly instead of jumping once the row is removed.
+   --task-row-exit-h is the row's measured height (TaskRow sets it). */
 .task-row-animate-complete-exit {
   overflow: hidden;
   pointer-events: none;
-  transform-origin: center top;
-  will-change: opacity, transform;
-  animation: task-row-complete-exit 0.14s ease-in both;
-}
-
-.task-row-animate-complete-exit::after {
-  content: '';
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 2px;
-  background: hsl(var(--primary));
-  box-shadow: 0 0 6px hsl(var(--primary) / 0.35);
-  pointer-events: none;
-  transform: scaleX(0);
-  transform-origin: left center;
-  animation: task-row-complete-progress 0.14s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: task-row-complete-exit 0.12s ease-in-out both;
 }
 
 @keyframes task-pull-refresh-spin {
@@ -4627,30 +4613,13 @@ html.todo-electron.todo-authenticated-layout:has(:is(
 @keyframes task-row-complete-exit {
   0% {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-  45% {
-    opacity: 0.58;
-    transform: translate3d(0, -1px, 0);
+    height: var(--task-row-exit-h, auto);
   }
   100% {
     opacity: 0;
-    transform: translate3d(0, -5px, 0);
-  }
-}
-
-@keyframes task-row-complete-progress {
-  0% {
-    opacity: 0.75;
-    transform: scaleX(0);
-  }
-  70% {
-    opacity: 1;
-    transform: scaleX(1);
-  }
-  100% {
-    opacity: 0;
-    transform: scaleX(1);
+    height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
   }
 }
 
@@ -4667,11 +4636,6 @@ html.todo-electron.todo-authenticated-layout:has(:is(
   .task-row-animate-complete-exit,
   .task-row-animate-complete-feedback {
     animation: none;
-  }
-
-  .task-row-animate-complete-exit::after {
-    animation: none;
-    opacity: 0;
   }
 }
 

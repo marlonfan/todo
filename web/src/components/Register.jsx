@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { authErrorMessage } from './authErrors';
 import { authAPI } from '../api/client';
 
 function Register({ setUser }) {
@@ -34,7 +35,7 @@ function Register({ setUser }) {
       });
       navigate('/login');
     } catch (err) {
-      setError(err.response?.data?.error || 'Registration failed');
+      setError(authErrorMessage(err, t, 'auth.errors.registerFailed'));
     } finally {
       setLoading(false);
     }

@@ -87,3 +87,17 @@ test('does not parse single exclamation punctuation at end as priority', () => {
   const parsed = parsePriorityFromTitle('和妈妈去打麻将！');
   assert.equal(parsed, null);
 });
+
+test('strips 前/之前/以前 after a parsed time but keeps words like 前端/前台', () => {
+  const cases = [
+    ['今天晚上9点前完成供应商模式的供给内容准备沟通', '完成供应商模式的供给内容准备沟通'],
+    ['明天上午10点之前交报告', '交报告'],
+    ['周五以前 提交方案', '提交方案'],
+    ['交报告 明天10点前', '交报告'],
+    ['周五前端评审', '前端评审'],
+    ['明天前台签收快递', '前台签收快递'],
+  ];
+  for (const [input, title] of cases) {
+    assert.equal(parse(input, '2026-12-15T10:00:00').cleanedTitle, title, input);
+  }
+});

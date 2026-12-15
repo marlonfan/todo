@@ -1317,6 +1317,7 @@ function MainLayout({ user, setUser }) {
                 setTimeout(() => window.dispatchEvent(new CustomEvent('todo:task-quick-add')), 60);
               }
             }}
+            data-testid="mobile-dock-add"
             className="dock-fab"
           >
             <IconPlus className="h-6 w-6" strokeWidth={2.4} />

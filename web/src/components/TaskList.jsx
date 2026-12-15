@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
@@ -85,6 +85,8 @@ import {
 import { isTaskUnsyncedLocally } from './taskListRecurringVisibility';
 import { resolveTaskListSelection } from './taskListSelection';
 import { getTaskCompletionStageDelay } from './taskCompletionMotion.js';
+import { quickCreateDestinationView } from './quickCreateDestination.js';
+import { formatTaskRowTimeLabel } from './taskRowTimeLabel.js';
 import {
   buildNextPendingFromProjectedTask,
   hasOptimisticOccurrenceStatusForTask,
@@ -446,17 +448,6 @@ function alignStartToWeekdayLocal(startInput, weekdayKeys) {
   });
   if (!Number.isFinite(bestDiff) || bestDiff <= 0 || bestDiff > 7) return start.format('YYYY-MM-DDTHH:mm');
   return start.add(bestDiff, 'day').format('YYYY-MM-DDTHH:mm');
-}
-
-function formatDisplayDateWithYear(date, timezoneName) {
-  if (!date) return '';
-  const tz = timezoneName || getUserTimezone();
-  const d = dayjs(date).tz(tz);
-  if (!d.isValid()) return '';
-  const currentYear = dayjs().tz(tz).year();
-  // 如果日期年份与当前年份不同，显示年份
-  if (d.year() !== currentYear) return d.format('YYYY/MM/DD');
-  return d.format('MM/DD');
 }
 
 function lunarDateLabel(d, showYear = false) {
@@ -837,19 +828,45 @@ const TaskRow = React.memo(function TaskRow({
   });
   const rowAnimation = String(animationState || '').trim();
   const isCompletingExit = rowAnimation === 'complete-exit';
+  const rowRef = useRef(null);
+  // The collapse animation starts from the row's real height (one or two
+  // lines), measured before paint so it never jumps.
+  useLayoutEffect(() => {
+    const element = rowRef.current;
+    if (!element) return;
+    if (isCompletingExit) {
+      element.style.setProperty('--task-row-exit-h', `${element.offsetHeight}px`);
+    } else {
+      element.style.removeProperty('--task-row-exit-h');
+    }
+  }, [isCompletingExit]);
   const isCompleted = task.status === 'completed' || isCompletingExit;
   const isSkipped = task.status === 'skipped';
   const isDeleted = task.status === 'cancelled' || isSkipped;
   const isReadOnly = !!task.read_only;
   const priorityValue = Number.parseInt(task.priority, 10) || 0;
-  const priority = priorityValue === 1
-    ? { text: labels.priorityHighShort, title: labels.priorityHigh, className: 'text-[hsl(var(--accent-danger))]' }
-    : priorityValue === -1
-      ? { text: labels.priorityLowShort, title: labels.priorityLow, className: 'text-[hsl(var(--accent-energy))]' }
-      : { text: labels.priorityMediumShort, title: labels.priorityMedium, className: 'text-[hsl(var(--primary))]' };
+  // Priority reads from the checkbox (like the macOS client) instead of a
+  // "高/中/低" word on every row: high = danger outline, low = faded outline.
+  const priorityTitle = priorityValue === 1
+    ? labels.priorityHigh
+    : priorityValue === -1 ? labels.priorityLow : labels.priorityMedium;
+  const checkboxPriorityClass = isCompleted
+    ? ''
+    : priorityValue === 1
+      ? ' border-[hsl(var(--accent-danger))] bg-[hsl(var(--accent-danger-soft))]'
+      : priorityValue === -1
+        ? ' border-border opacity-70'
+        : ' border-border-strong';
   const displayTime = resolveTaskDisplayTime(task, timeMode);
   const overdue = timeMode === 'primary' && isTaskOverdue(task, timezone);
-  const displayTimeLabel = formatDisplayDateWithYear(displayTime, timezone);
+  const displayTimeLabel = formatTaskRowTimeLabel(displayTime, {
+    timezoneName: timezone,
+    allDay: timeMode === 'primary' && !!(task.all_day || task.allDay),
+    todayLabel: labels.today,
+    tomorrowLabel: labels.tomorrow,
+  });
+  const hasCategories = Array.isArray(task.categories) && task.categories.length > 0;
+  const hasMobileMeta = !!displayTimeLabel || isDeleted || isReadOnly || hasCategories;
   const titleStateClass = isCompleted
     ? 'text-muted-foreground line-through decoration-muted-foreground/30'
     : isDeleted
@@ -866,6 +883,7 @@ const TaskRow = React.memo(function TaskRow({
 
   return (
     <div
+      ref={rowRef}
       key={task.id}
       data-testid="task-row"
       data-task-id={String(task.id)}
@@ -978,6 +996,8 @@ const TaskRow = React.memo(function TaskRow({
           data-testid="task-row-status-checkbox"
           aria-pressed={isCompleted}
           aria-label={`${isCompleted ? labels.markPending : labels.markComplete}: ${task.title}`}
+          title={priorityValue !== 0 && !isCompleted ? priorityTitle : undefined}
+          data-priority={priorityValue}
           disabled={isDeleted || isReadOnly}
           onClick={(e) => {
             e.stopPropagation();
@@ -986,7 +1006,7 @@ const TaskRow = React.memo(function TaskRow({
           className={`grid h-4 w-4 shrink-0 place-items-center rounded-[5px] border transition-colors ${
             isCompleted
               ? 'border-primary bg-primary text-white'
-              : 'border-border-strong bg-card text-transparent hover:border-primary hover:bg-accent'
+              : `bg-card text-transparent hover:border-primary hover:bg-accent${checkboxPriorityClass}`
           } disabled:cursor-not-allowed disabled:opacity-45`}
         >
           <span className="text-[10px] leading-none">✓</span>
@@ -1027,7 +1047,6 @@ const TaskRow = React.memo(function TaskRow({
               {isSkipped ? labels.statusSkipped : labels.statusCancelled}
             </span>
           )}
-          <span title={priority.title} className={priority.className}>{priority.text}</span>
           {task.categories?.slice(0, 2).map((cat) => (
             <span
               key={cat.id}
@@ -1042,17 +1061,18 @@ const TaskRow = React.memo(function TaskRow({
             <span className="text-muted-foreground">+{task.categories.length - 2}</span>
           )}
           {displayTimeLabel && (
-            <span className={overdue ? 'font-medium text-[hsl(var(--accent-danger))]' : 'text-muted-foreground'}>
+            <span className={`tabular-nums ${overdue ? 'font-medium text-[hsl(var(--accent-danger))]' : 'text-muted-foreground'}`}>
               {displayTimeLabel}
             </span>
           )}
         </div>
       </div>
 
-      {/* Mobile: time and tags on second line */}
-      <div className="mt-1 flex flex-wrap items-center gap-2 px-3.5 pl-6 text-xs text-muted-foreground sm:hidden md:px-4">
+      {/* Mobile: time and tags on a second line, only when there is any */}
+      {hasMobileMeta && (
+      <div className="mt-1 flex flex-wrap items-center gap-2 px-3.5 pl-[2.5rem] text-xs text-muted-foreground sm:hidden">
         {displayTimeLabel && (
-          <span className={overdue ? 'font-medium text-[hsl(var(--accent-danger))]' : 'text-muted-foreground'}>
+          <span className={`tabular-nums ${overdue ? 'font-medium text-[hsl(var(--accent-danger))]' : 'text-muted-foreground'}`}>
             {displayTimeLabel}
           </span>
         )}
@@ -1062,7 +1082,6 @@ const TaskRow = React.memo(function TaskRow({
           </span>
         )}
         {isReadOnly && <span className="rounded-sm bg-muted px-1.5 py-0.5 text-muted-foreground">CalDAV</span>}
-        <span title={priority.title} className={priority.className}>{priority.text}</span>
         {task.categories?.slice(0, 2).map((cat) => (
           <span
             key={cat.id}
@@ -1077,6 +1096,7 @@ const TaskRow = React.memo(function TaskRow({
           <span className="text-muted-foreground">+{task.categories.length - 2}</span>
         )}
       </div>
+      )}
       <div className="absolute bottom-0 left-3.5 right-3.5 border-b border-border/40 group-last:hidden md:left-4 md:right-4" />
     </div>
   );
@@ -1437,6 +1457,12 @@ export const TaskListView = React.memo(function TaskListView({ forcedView = '', 
   const [submittingDraft, setSubmittingDraft] = useState(false);
   const [pendingSubmitTaskID, setPendingSubmitTaskID] = useState(0);
   const [quickTitle, setQuickTitle] = useState('');
+  const [quickCreateNotice, setQuickCreateNotice] = useState('');
+  useEffect(() => {
+    if (!quickCreateNotice || typeof window === 'undefined') return undefined;
+    const timerID = window.setTimeout(() => setQuickCreateNotice(''), 3500);
+    return () => window.clearTimeout(timerID);
+  }, [quickCreateNotice]);
   const [searchKeyword, setSearchKeyword] = useState('');
   const [sortBy, setSortBy] = useState('due_asc');
   const [groupBy, setGroupBy] = useState('none');
@@ -3185,6 +3211,8 @@ export const TaskListView = React.memo(function TaskListView({ forcedView = '', 
       if (createdTask?.id) {
         setSelectedTaskID(createdTask.id);
       }
+      const destination = quickCreateDestinationView(view, payload, timezone);
+      setQuickCreateNotice(destination ? t('task.quickAddedTo', { view: t(`task.${destination}`) }) : '');
     } catch (err) {
       console.error('Failed to create task:', err);
     } finally {
@@ -4497,10 +4525,22 @@ export const TaskListView = React.memo(function TaskListView({ forcedView = '', 
     setDeleteDialogSubmitting(true);
     try {
       if (action === 'single') {
-        const payload = { status: 'skipped' };
-        if (fallbackInstanceID) payload.instance_id = fallbackInstanceID;
-        if (fallbackOccurrenceDate) payload.occurrence_date = fallbackOccurrenceDate;
-        await updateTaskStatusLocal(queryClient, taskID, payload, { submitMeta, awaitPersist: true });
+        // Skip this occurrence like completing it: the row and the open detail
+        // move straight on to the series' next occurrence instead of closing.
+        const snapshot = selectedTaskSnapshotRef.current;
+        const snapshotTaskID = Number(snapshot?.source_task_id || snapshot?.task_id || snapshot?.id || 0);
+        const baseTask = (Array.isArray(tasksRaw) ? tasksRaw : []).find((item) => Number(item?.id) === taskID) || {};
+        const occurrenceTask = {
+          ...baseTask,
+          ...(snapshotTaskID === taskID ? snapshot : {}),
+          id: taskID,
+          status: ctx.status || 'pending',
+        };
+        if (fallbackInstanceID) occurrenceTask.instance_id = fallbackInstanceID;
+        if (fallbackOccurrenceDate) occurrenceTask.occurrence_date = fallbackOccurrenceDate;
+        await handleStatusChange(occurrenceTask, 'skipped');
+        setDeleteDialog({ open: false, kind: '', context: null });
+        return;
       } else if (action === 'series') {
         const baseTask = (Array.isArray(tasksRaw) ? tasksRaw : []).find((item) => Number(item?.id) === taskID) || null;
         const occurrenceStart = dayjs(ctx.occurrenceStart || '');
@@ -4545,7 +4585,7 @@ export const TaskListView = React.memo(function TaskListView({ forcedView = '', 
     } finally {
       setDeleteDialogSubmitting(false);
     }
-  }, [deleteDialog, deleteDialogSubmitting, queryClient, tasksRaw, timezone]);
+  }, [deleteDialog, deleteDialogSubmitting, handleStatusChange, queryClient, tasksRaw, timezone]);
 
   const handleDeleteSelected = useCallback(() => {
     const ctx = buildDeleteContext(selectedTask, timezone);
@@ -4667,6 +4707,8 @@ export const TaskListView = React.memo(function TaskListView({ forcedView = '', 
     statusSkipped: t('task.statusSkipped'),
     markPending: t('task.markPending'),
     markComplete: t('task.markComplete'),
+    today: t('task.quickToday'),
+    tomorrow: t('task.quickTomorrow'),
   }), [i18n.language, t]);
 
   const handleSelectTask = useCallback(async (task) => {
@@ -4949,6 +4991,11 @@ export const TaskListView = React.memo(function TaskListView({ forcedView = '', 
                       />
                     </div>
                   )}
+                  {canQuickCreate && quickCreateNotice && (
+                    <p role="status" data-testid="quick-create-notice" className="mt-1.5 hidden px-1 text-xs text-muted-foreground md:block">
+                      {quickCreateNotice}
+                    </p>
+                  )}
                 </div>
               )}
             </div>
@@ -5124,15 +5171,7 @@ export const TaskListView = React.memo(function TaskListView({ forcedView = '', 
                   </button>
                 </>
               )}
-              <button
-                type="button"
-                data-testid="task-new-button"
-                onClick={() => openAdvancedModal(null)}
-                className="btn-primary inline-flex h-11 w-11 items-center justify-center rounded-full px-0 py-0 text-lg shadow-sm"
-                title={t('task.newTask')}
-              >
-                +
-              </button>
+              {/* New task lives on the mobile dock's central "+" (MainLayout). */}
             </div>
           )}
         </section>

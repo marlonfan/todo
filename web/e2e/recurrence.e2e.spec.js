@@ -8,7 +8,7 @@ for (const mobile of [false, true]) {
     const api = await getAuthedRequestContext(request, page);
     const title = 'Monthly recurrence contract';
     await page.goto('/tasks?view=all');
-    await page.getByTestId('task-new-button').click();
+    await page.getByTestId(mobile ? 'mobile-dock-add' : 'task-new-button').click();
     await page.getByTestId('task-modal-title-input').fill(title);
     await page.getByTitle(/^(不重复|Does not repeat|No repeat)$/).click();
     const panel = page.locator('.task-recurrence-popover');

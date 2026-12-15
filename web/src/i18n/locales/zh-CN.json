@@ -44,7 +44,16 @@
     "noAccount": "还没有账号？",
     "hasAccount": "已有账号？",
     "loginTitle": "登录到您的账号",
-    "registerTitle": "创建新账号"
+    "registerTitle": "创建新账号",
+    "errors": {
+      "invalidCredentials": "用户名或密码错误",
+      "usernameTaken": "该用户名已被注册",
+      "emailTaken": "该邮箱已被注册",
+      "tooManyAttempts": "尝试次数过多，请约 {{minutes}} 分钟后再试",
+      "network": "无法连接服务器，请检查网络",
+      "loginFailed": "登录失败，请稍后重试",
+      "registerFailed": "注册失败，请稍后重试"
+    }
   },
   "task": {
     "title": "标题",
@@ -166,6 +175,7 @@
     "quickTomorrow": "明天",
     "quickTonight": "今晚",
     "quickNextWeek": "下周",
+    "quickAddedTo": "已添加到「{{view}}」",
     "quickAddPlaceholder": "快速添加任务",
     "searchPlaceholder": "搜索标题、描述、分类",
     "searchNoResults": "没有匹配的任务",

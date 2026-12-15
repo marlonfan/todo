@@ -63,6 +63,27 @@ function mergeSpans(spans) {
   return merged;
 }
 
+// "前/之前/以前" right after a parsed time ("今晚9点前完成…", "周五之前提交…")
+// belongs to the time, not the title. A bare "前" that starts a common word
+// ("周五前端评审", "明天前台签收") stays. Mirrors mygo-todo natural_input.go.
+const DEADLINE_SUFFIX_RE = /^\s*(之前|以前|前)/;
+const DEADLINE_WORD_STARTS = '端台面后期辈进往线景缀置提者任身列方额沿厅排夕天日年';
+
+function extendDeadlineSuffix(input, spans) {
+  const source = String(input || '');
+  return spans.map((span, index) => {
+    const rest = source.slice(span.end);
+    const match = DEADLINE_SUFFIX_RE.exec(rest);
+    if (!match) return span;
+    const after = rest.slice(match[0].length);
+    if (match[1] === '前' && after && DEADLINE_WORD_STARTS.includes(after[0])) return span;
+    const end = span.end + match[0].length;
+    const next = spans[index + 1];
+    if (next && end > next.start) return span;
+    return { ...span, end };
+  });
+}
+
 function cleanupTitleBySpans(input, spans) {
   const source = String(input || '');
   if (!source) return '';
@@ -524,14 +545,14 @@ export function parseNaturalTimeFromTitle(title, timezoneName, options = {}) {
 
   const parsed = date.hour(hour).minute(minute).second(0);
   const confidence = hasDateInfo ? 'high' : (timeToken || partToken ? 'medium' : 'low');
-  const matchedSpans = mergeSpans(
+  const matchedSpans = extendDeadlineSuffix(raw, mergeSpans(
     allTemporalTokens.map((token) => ({
       start: token.start,
       end: token.end,
       type: token.type || '',
       text: token.text || '',
     }))
-  );
+  ));
   const cleanedTitle = cleanupTitleBySpans(raw, matchedSpans);
 
   return {

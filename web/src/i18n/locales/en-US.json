@@ -44,7 +44,16 @@
     "noAccount": "Don't have an account?",
     "hasAccount": "Already have an account?",
     "loginTitle": "Sign in to your account",
-    "registerTitle": "Create a new account"
+    "registerTitle": "Create a new account",
+    "errors": {
+      "invalidCredentials": "Incorrect username or password",
+      "usernameTaken": "This username is already taken",
+      "emailTaken": "This email is already registered",
+      "tooManyAttempts": "Too many attempts. Please try again in about {{minutes}} min",
+      "network": "Cannot reach the server. Check your connection",
+      "loginFailed": "Login failed. Please try again",
+      "registerFailed": "Registration failed. Please try again"
+    }
   },
   "task": {
     "title": "Title",
@@ -166,6 +175,7 @@
     "quickTomorrow": "Tomorrow",
     "quickTonight": "Tonight",
     "quickNextWeek": "Next week",
+    "quickAddedTo": "Added to {{view}}",
     "quickAddPlaceholder": "Quick add a task",
     "searchPlaceholder": "Search title, description, category",
     "searchNoResults": "No matching tasks",

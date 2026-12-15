@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { authErrorMessage } from './authErrors';
 import { authAPI, getTokenStore } from '../api/client';
 import { setUserTimezone } from '../utils/time';
 
@@ -24,7 +25,7 @@ function Login({ setUser }) {
       }
       setUser(res.data.user);
     } catch (err) {
-      setError(err.response?.data?.error || 'Login failed');
+      setError(authErrorMessage(err, t, 'auth.errors.loginFailed'));
     } finally {
       setLoading(false);
     }

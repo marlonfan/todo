@@ -37,15 +37,20 @@ test('completion staging keeps the animation duration by default', () => {
   }
 });
 
-test('completion exit animation only uses compositor-friendly properties', async () => {
+test('completion exit collapses the row in place, quickly and without a bounce', async () => {
   const css = await readFile(cssPath, 'utf8');
   const animationStart = css.indexOf('@keyframes task-row-complete-exit');
-  const animationEnd = css.indexOf('@keyframes task-row-complete-progress', animationStart);
+  const animationEnd = css.indexOf('}\n}', animationStart);
   const animation = animationStart >= 0 && animationEnd > animationStart
     ? css.slice(animationStart, animationEnd)
     : '';
 
-  assert.match(animation, /opacity:/);
-  assert.match(animation, /transform:/);
-  assert.doesNotMatch(animation, /max-height:|padding(?:-top|-bottom)?:|border-bottom-width:/);
+  // Fades and collapses from the measured row height, so rows below close
+  // the gap instead of jumping when the row is removed.
+  assert.match(animation, /opacity: 0;/);
+  assert.match(animation, /height: var\(--task-row-exit-h/);
+  assert.match(animation, /height: 0;/);
+  assert.ok(TASK_ROW_COMPLETE_EXIT_MS <= 150);
+  const rule = css.slice(css.indexOf('.task-row-animate-complete-exit {'));
+  assert.match(rule.slice(0, rule.indexOf('}')), /animation: task-row-complete-exit 0\.12s/);
 });

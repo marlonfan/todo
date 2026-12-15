@@ -80,7 +80,7 @@ for (const creating of [false, true]) {
         };
       }, { store, title });
       await page.goto('/tasks?view=all');
-      if (creating) await page.getByTestId('task-new-button').click();
+      if (creating) await page.getByTestId('mobile-dock-add').click();
       else await page.getByRole('button', { name: originalTitle, exact: true }).click();
       const input = page.getByTestId('task-modal-title-input');
       await input.fill(title);
