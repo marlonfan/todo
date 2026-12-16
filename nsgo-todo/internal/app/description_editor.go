@@ -147,12 +147,11 @@ func descriptionEditor(cx *core.Scope, p descriptionEditorProps) core.Node {
 		if doc.Content.Size <= 2 {
 			return descEditorMinHeight
 		}
-		top := ref.PageBounds(1)
-		bottom, ok := descriptionBottom(doc, ref)
-		if top.Size.Height <= 0 || !ok {
+		top, bottom, ok := descriptionExtent(doc, ref)
+		if !ok {
 			return descEditorMinHeight
 		}
-		h := bottom - top.Origin.Y + 2*descEditorPadY + 28
+		h := bottom - top + 2*descEditorPadY + 28
 		return max(descEditorMinHeight, h)
 	}
 
@@ -214,37 +213,54 @@ func descriptionEditor(cx *core.Scope, p descriptionEditorProps) core.Node {
 	}
 }
 
-// descriptionBottom is the lowest line of the document's last block in the
-// surface. The end of the document is no caret place when it closes a list,
-// a quote or a table, so the lines of every text block and leaf inside the
-// last block are measured instead: the lowest of a table's last row may be
-// in any of its cells.
-func descriptionBottom(doc *richeditor.Node, ref *richeditor.Ref) (core.Points, bool) {
+// descriptionExtent is the top of the document's first line and the bottom
+// of its last in the surface. The start and end of the document are no
+// caret places when it opens or closes with a list, a quote or a table, so
+// the lines of every text block and leaf inside the first and last blocks
+// are measured instead: a table's first or last row may reach furthest in
+// any of its cells.
+func descriptionExtent(doc *richeditor.Node, ref *richeditor.Ref) (top, bottom core.Points, ok bool) {
+	n := doc.Content.ChildCount()
+	if n == 0 {
+		return 0, 0, false
+	}
+	topOK, bottomOK := false, false
+	blockLines(doc.Content.Child(0), 0, ref, func(b core.Bounds) {
+		if !topOK || b.Origin.Y < top {
+			top, topOK = b.Origin.Y, true
+		}
+	})
 	last := doc.Content.LastChild()
-	if last == nil {
-		return 0, false
-	}
-	start := doc.Content.Size - last.NodeSize()
-	var bottom core.Points
-	found := false
+	blockLines(last, doc.Content.Size-last.NodeSize(), ref, func(b core.Bounds) {
+		if end := b.Origin.Y + b.Size.Height; !bottomOK || end > bottom {
+			bottom, bottomOK = end, true
+		}
+	})
+	return top, bottom, topOK && bottomOK
+}
+
+// blockLines reports the caret boxes at the start and end of every text
+// block and block leaf inside the top-level block at start.
+func blockLines(block *richeditor.Node, start int, ref *richeditor.Ref, report func(core.Bounds)) {
 	measure := func(pos int) {
-		b := ref.PageBounds(pos)
-		if b.Size.Height > 0 {
-			bottom = max(bottom, b.Origin.Y+b.Size.Height)
-			found = true
+		if b := ref.PageBounds(pos); b.Size.Height > 0 {
+			report(b)
 		}
 	}
-	if last.IsTextblock() || last.IsLeaf() {
-		measure(doc.Content.Size - 1)
-		if !found {
-			measure(start)
-		}
-		return bottom, found
+	if block.IsTextblock() {
+		measure(start + 1)
+		measure(start + block.NodeSize() - 1)
+		return
 	}
-	last.Descendants(func(node *richeditor.Node, pos int, _ *richeditor.Node, _ int) bool {
+	if block.IsLeaf() {
+		measure(start)
+		return
+	}
+	block.Descendants(func(node *richeditor.Node, pos int, _ *richeditor.Node, _ int) bool {
 		at := start + 1 + pos
 		switch {
 		case node.IsTextblock():
+			measure(at + 1)
 			measure(at + node.NodeSize() - 1)
 			return false
 		case node.IsLeaf() && node.IsBlock():
@@ -253,5 +269,4 @@ func descriptionBottom(doc *richeditor.Node, ref *richeditor.Ref) (core.Points, 
 		}
 		return true
 	})
-	return bottom, found
 }
