@@ -6,7 +6,6 @@ import {
   upsertTask,
 } from './localStore';
 import { enqueueTaskOperation } from './syncEngine';
-import { scheduleLocalNotificationRefresh } from '../platform/localNotifications';
 import { trackTaskMutationPersistence } from './pendingTaskMutationPersistence.js';
 import { nowISO } from './syncPayload.js';
 import {
@@ -132,10 +131,6 @@ async function invalidateTaskOccurrenceQueries(queryClient) {
     queryClient.invalidateQueries({ queryKey: queryKeys.tasks.nextOccurrences() }),
     queryClient.invalidateQueries({ queryKey: ['tasks', 'occurrences'] }),
   ]);
-}
-
-function scheduleLocalReminderRefresh(reason) {
-  scheduleLocalNotificationRefresh({ reason, immediate: true });
 }
 
 function getCachedCategories(queryClient) {
@@ -348,7 +343,6 @@ export async function createTaskLocal(queryClient, payload, options = {}) {
   };
 
   setTasksCache(queryClient, (prev) => [optimisticTask, ...prev.filter((task) => Number(task.id) !== tempTaskID)]);
-  scheduleLocalReminderRefresh('task-created-local');
   const persistWork = async () => {
     await upsertTask(optimisticTask);
     await enqueueTaskOperation({
@@ -411,7 +405,6 @@ export async function updateTaskLocal(queryClient, taskID, payload, options = {}
   }
 
   if (nextTask) {
-    scheduleLocalReminderRefresh('task-updated-local');
     const persistWork = async () => {
       if (!skipOptimistic && shouldPatchBaseTask) {
         await upsertTask(nextTask);
@@ -543,7 +536,6 @@ export async function updateTaskStatusLocal(queryClient, taskID, statusInput, op
       await invalidateTaskOccurrenceQueries(queryClient);
     }
   };
-  scheduleLocalReminderRefresh('task-status-local');
   const rollback = snapshot ? () => setTasksCache(queryClient, snapshot) : undefined;
   if (awaitPersist) {
     await runMutationSideEffects('updateTaskStatusLocal', persistWork, rollback, { rethrow: true });
@@ -576,7 +568,6 @@ export async function updateTaskScheduleLocal(queryClient, taskID, payload, opti
     };
     return nextTask;
   }));
-  scheduleLocalReminderRefresh('task-schedule-local');
 
   runMutationSideEffects('updateTaskScheduleLocal', async () => {
     if (nextTask) {
@@ -615,7 +606,6 @@ export async function deleteTaskLocal(queryClient, taskID) {
   const baseRevision = Number(currentTask?.revision || 0);
 
   setTasksCache(queryClient, (prev) => prev.filter((task) => Number(task?.id) !== numericID));
-  scheduleLocalReminderRefresh('task-deleted-local');
   runMutationSideEffects('deleteTaskLocal', async () => {
     await removeTask(numericID);
 

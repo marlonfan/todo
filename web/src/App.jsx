@@ -1,9 +1,7 @@
 import React, { Suspense, lazy, useEffect, useLayoutEffect, useState } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { authAPI, getToken, getTokenStore } from './api/client';
-import { tokenReady } from './platform/init';
-import { redirectToLogin } from './platform/runtime.js';
+import { authAPI, getToken } from './api/client';
 import { setUserTimezone } from './utils/time';
 import { clearAuthenticatedLocalState, initializeSyncEngine, stopSyncEngine } from './data/syncEngine';
 import { queryClient } from './query/client';
@@ -14,11 +12,10 @@ const Register = lazy(() => import('./components/Register'));
 const MainLayout = lazy(() => import('./components/MainLayout'));
 const Landing = lazy(() => import('./components/Landing'));
 
-// PWA / Electron 直接进功能页（未登录进登录页）；仅 Web 浏览器显示 landing
-const isNativeApp = typeof window !== 'undefined' && (
-  Boolean(window.todoElectron)
-  || (typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches)
-);
+// PWA 直接进功能页（未登录进登录页）；普通 Web 浏览器显示 landing
+const isStandalonePWA = typeof window !== 'undefined'
+  && typeof window.matchMedia === 'function'
+  && window.matchMedia('(display-mode: standalone)').matches;
 
 function AppLoadingSkeleton() {
   return (
@@ -53,40 +50,38 @@ function App() {
   }, [user]);
 
   useEffect(() => {
-    tokenReady.then(() => {
-      let cachedUser = null;
-      try {
-        cachedUser = JSON.parse(localStorage.getItem('user') || 'null');
-        if (cachedUser?.timezone) {
-          setUserTimezone(cachedUser.timezone, false);
-        }
-      } catch {
-        // ignore invalid cached user data
+    let cachedUser = null;
+    try {
+      cachedUser = JSON.parse(localStorage.getItem('user') || 'null');
+      if (cachedUser?.timezone) {
+        setUserTimezone(cachedUser.timezone, false);
       }
+    } catch {
+      // ignore invalid cached user data
+    }
 
-      const token = getToken();
-      if (token) {
-        authAPI.me()
-          .then((res) => {
-            setUser(res.data);
-            localStorage.setItem('user', JSON.stringify(res.data));
-            if (res.data.timezone) {
-              setUserTimezone(res.data.timezone, false);
-            }
-          })
-          .catch(() => {
-            if (!getToken()) return;
-            if (cachedUser?.id) {
-              setUser(cachedUser);
-            } else {
-              setAuthUnavailable(true);
-            }
-          })
-          .finally(() => setLoading(false));
-      } else {
-        setLoading(false);
-      }
-    });
+    const token = getToken();
+    if (token) {
+      authAPI.me()
+        .then((res) => {
+          setUser(res.data);
+          localStorage.setItem('user', JSON.stringify(res.data));
+          if (res.data.timezone) {
+            setUserTimezone(res.data.timezone, false);
+          }
+        })
+        .catch(() => {
+          if (!getToken()) return;
+          if (cachedUser?.id) {
+            setUser(cachedUser);
+          } else {
+            setAuthUnavailable(true);
+          }
+        })
+        .finally(() => setLoading(false));
+    } else {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -103,7 +98,7 @@ function App() {
       await clearAuthenticatedLocalState(queryClient);
       setUser(null);
       setAuthUnavailable(false);
-      redirectToLogin();
+      window.location.assign('/login');
     };
     window.addEventListener('todo:auth-invalidated', handleAuthInvalidated);
     return () => window.removeEventListener('todo:auth-invalidated', handleAuthInvalidated);
@@ -146,7 +141,7 @@ function App() {
             element={
               user ? (
                 <MainLayout user={user} setUser={setUser} />
-              ) : isNativeApp ? (
+              ) : isStandalonePWA ? (
                 <Navigate to="/login" />
               ) : (
                 <Landing />

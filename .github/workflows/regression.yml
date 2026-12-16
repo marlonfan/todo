@@ -51,10 +51,10 @@ jobs:
         working-directory: web
       - run: npm run build
         working-directory: web
-      - run: node --test cli/todo-cli.test.mjs electron/menu.test.cjs
+      - run: node --test cli/todo-cli.test.mjs
 
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       CGO_ENABLED: '1'
     steps:

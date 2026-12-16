@@ -1,6 +1,6 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
-import { BrowserRouter, HashRouter } from 'react-router-dom'
+import { BrowserRouter } from 'react-router-dom'
 import { QueryClientProvider } from '@tanstack/react-query'
 import './i18n'  // 引入 i18n 配置
 import App from './App.jsx'
@@ -9,7 +9,6 @@ import '@fontsource-variable/fraunces';
 import './index.css'
 import { queryClient } from './query/client'
 import { installTaskMutationUnloadGuard } from './data/pendingTaskMutationPersistence'
-import { initPlatform } from './platform/init'
 import { initInputModality } from './utils/inputModality'
 import { registerServiceWorkerUpdates } from './platform/serviceWorkerUpdates'
 
@@ -31,15 +30,7 @@ function ensureMobileViewport() {
 }
 
 (async () => {
-  const isDesktopRuntime = Boolean(window.todoElectron);
-  const shouldUseServiceWorker = 'serviceWorker' in navigator && !isDesktopRuntime && !import.meta.env.DEV;
-  if (isDesktopRuntime) {
-    const platform = String(window.todoElectron?.platform || '').trim();
-    document.documentElement.classList.add('todo-electron');
-    if (platform) {
-      document.documentElement.classList.add(`todo-platform-${platform}`);
-    }
-  }
+  const shouldUseServiceWorker = 'serviceWorker' in navigator && !import.meta.env.DEV;
   ensureMobileViewport();
   initInputModality();
 
@@ -64,7 +55,7 @@ function ensureMobileViewport() {
     });
   }
 
-  // Service Worker：桌面端和 Vite 开发模式不需要
+  // Service Worker：Vite 开发模式不需要
   if (shouldUseServiceWorker) {
     window.addEventListener('load', () => {
       registerServiceWorkerUpdates(navigator.serviceWorker, () => window.location.reload())
@@ -74,19 +65,14 @@ function ensureMobileViewport() {
     });
   }
 
-  // 不阻塞——先渲染，平台初始化在后台进行
-  initPlatform();
   installTaskMutationUnloadGuard();
-
-  const Router = isDesktopRuntime ? HashRouter : BrowserRouter;
 
   ReactDOM.createRoot(document.getElementById('root')).render(
     <React.StrictMode>
       <QueryClientProvider client={queryClient}>
-        <Router>
-          {isDesktopRuntime && <div className="desktop-window-drag-region" aria-hidden="true" />}
+        <BrowserRouter>
           <App />
-        </Router>
+        </BrowserRouter>
       </QueryClientProvider>
     </React.StrictMode>,
   );

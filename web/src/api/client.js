@@ -1,8 +1,7 @@
-import { isDesktopRuntime } from '../platform/runtime.js';
 import axios from 'axios';
 
 // --- Platform-agnostic token storage ---
-// In desktop shells (Electron), inject a platform implementation via window.__tokenStore before the app boots:
+// Hosts can inject a custom implementation via window.__tokenStore before boot:
 //   window.__tokenStore = { get, set, remove }
 const defaultTokenStore = {
   get: () => localStorage.getItem('token'),
@@ -25,12 +24,10 @@ export function getToken() {
 
 function getDefaultAPIBaseURL() {
   if (import.meta.env.VITE_API_BASE_URL) return import.meta.env.VITE_API_BASE_URL;
-  if (isDesktopRuntime()) return 'http://127.0.0.1:8080/api';
   return '/api';
 }
 
-// In desktop WebViews, relative '/api' may not point at the Go server.
-// Set VITE_API_BASE_URL at build time (e.g. https://todo.marlon.life/api) to override.
+// Set VITE_API_BASE_URL at build time (e.g. https://todo.marlon.life/api) to override '/api'.
 const apiClient = axios.create({
   baseURL: getDefaultAPIBaseURL(),
   headers: {

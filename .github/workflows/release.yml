@@ -1,4 +1,4 @@
-name: Build Electron Desktop App
+name: Build and Release Todo
 
 on:
   push:
@@ -6,12 +6,8 @@ on:
       - 'v*'
   workflow_dispatch:
     inputs:
-      api_base_url:
-        description: 'API base URL'
-        required: false
-        default: 'https://todo.marlon.life/api'
       release_tag:
-        description: 'Release tag for manual runs, for example v0.1.5. Leave empty to use electron/package.json version.'
+        description: 'Release tag for manual runs, for example v0.1.42. Leave empty to use mygo-todo/mygo.json version.'
         required: false
         default: ''
       draft:
@@ -29,102 +25,65 @@ permissions:
   contents: write
 
 jobs:
-  build-electron:
-    strategy:
-      matrix:
-        include:
-          - os: macos-latest
-            artifact: Todo-Electron-macOS
-            paths: |
-              electron/dist/*.dmg
-              electron/dist/*.zip
-              electron/dist/*.blockmap
-              electron/dist/latest-mac.yml
-          - os: windows-latest
-            artifact: Todo-Electron-Windows
-            paths: |
-              electron/dist/*.exe
-              electron/dist/*.msi
-              electron/dist/*.blockmap
-              electron/dist/latest.yml
-
-    runs-on: ${{ matrix.os }}
+  build-server:
+    runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: '1'
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version: '22'
           cache: 'npm'
-          cache-dependency-path: |
-            web/package-lock.json
-            electron/package-lock.json
+          cache-dependency-path: web/package-lock.json
 
-      - name: Install frontend dependencies
-        run: npm ci
-        working-directory: web
-
-      - name: Install Electron dependencies
-        run: npm ci
-        working-directory: electron
-
-      - name: Resolve Electron version
-        id: electron-version
+      - name: Resolve release version
+        id: version
         shell: bash
         env:
           RELEASE_TAG_INPUT: ${{ github.event.inputs.release_tag || '' }}
         run: |
-          version=""
-
           if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
             tag="${GITHUB_REF_NAME}"
           else
             tag="${RELEASE_TAG_INPUT}"
           fi
-
           if [[ -n "${tag}" ]]; then
             if [[ "${tag}" != v* ]]; then
-              echo "::error::Release tag must start with v, for example v0.1.5."
+              echo "::error::Release tag must start with v, for example v0.1.42."
               exit 1
             fi
             version="${tag#v}"
-            current_version="$(node -p "require('./package.json').version")"
-            if [[ "${current_version}" != "${version}" ]]; then
-              npm version "${version}" --no-git-tag-version
-            fi
           else
-            version="$(node -p "require('./package.json').version")"
+            version="$(node -p "require('./mygo-todo/mygo.json').version")"
           fi
-
           echo "version=${version}" >> "${GITHUB_OUTPUT}"
-        working-directory: electron
 
-      - name: Build signed macOS Electron app
-        if: runner.os == 'macOS'
+      - name: Build server and embedded web UI
+        run: ./build.sh
+
+      - name: Package server archive
         run: |
-          npm run build -- --publish never -c.mac.identity=- -c.mac.hardenedRuntime=false
-          npm run verify:mac-signature
-        working-directory: electron
-        env:
-          VITE_API_BASE_URL: ${{ github.event.inputs.api_base_url || 'https://todo.marlon.life/api' }}
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-
-      - name: Build Windows Electron app
-        if: runner.os == 'Windows'
-        run: npm run build -- --publish never
-        working-directory: electron
-        env:
-          VITE_API_BASE_URL: ${{ github.event.inputs.api_base_url || 'https://todo.marlon.life/api' }}
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          name="todo-server-${{ steps.version.outputs.version }}-linux-amd64"
+          mkdir -p "dist-server/${name}"
+          cp bin/todo-app config.yaml.example "dist-server/${name}/"
+          tar -czf "dist-server/${name}.tar.gz" -C dist-server "${name}"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact }}
-          path: ${{ matrix.paths }}
+          name: Todo-Server-Linux
+          path: dist-server/*.tar.gz
           if-no-files-found: error
           retention-days: 7
 
@@ -142,6 +101,12 @@ jobs:
             platform: windows/amd64
             paths: |
               mygo-todo/build/windows-amd64/mygo-todo-setup-*-amd64.exe
+          - os: ubuntu-latest
+            artifact: Todo-MyGo-Linux
+            platform: linux/amd64
+            paths: |
+              mygo-todo/build/linux-amd64/*.deb
+              mygo-todo/build/linux-amd64/*.tar.gz
 
     runs-on: ${{ matrix.os }}
 
@@ -169,7 +134,7 @@ jobs:
 
           if [[ -n "${tag}" ]]; then
             if [[ "${tag}" != v* ]]; then
-              echo "::error::Release tag must start with v, for example v0.1.40."
+              echo "::error::Release tag must start with v, for example v0.1.42."
               exit 1
             fi
             version="${tag#v}"
@@ -207,9 +172,39 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  build-nsgo:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: nsgo-todo/go.mod
+          cache-dependency-path: nsgo-todo/go.sum
+
+      - name: Build NSGo Android APK
+        shell: bash
+        run: |
+          go tool nsgo build -target android_arm64
+          ls -lh dist/releases/*.apk
+        working-directory: nsgo-todo
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Todo-NSGo-Android
+          path: |
+            nsgo-todo/dist/releases/*.apk
+            nsgo-todo/dist/releases/*.apk.sha256
+          if-no-files-found: error
+          retention-days: 7
+
   release:
     name: Publish GitHub release
-    needs: [build-electron, build-mygo]
+    needs: [build-server, build-mygo, build-nsgo]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
 
@@ -226,10 +221,10 @@ jobs:
           if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
             tag="${RELEASE_TAG_INPUT}"
             if [[ -z "${tag}" ]]; then
-              version="$(node -p "require('./electron/package.json').version")"
+              version="$(node -p "require('./mygo-todo/mygo.json').version")"
               tag="v${version}"
             elif [[ "${tag}" != v* ]]; then
-              echo "::error::Release tag must start with v, for example v0.1.5."
+              echo "::error::Release tag must start with v, for example v0.1.42."
               exit 1
             fi
           else
@@ -237,7 +232,7 @@ jobs:
           fi
 
           echo "tag=${tag}" >> "${GITHUB_OUTPUT}"
-          echo "name=Todo Desktop ${tag}" >> "${GITHUB_OUTPUT}"
+          echo "name=Todo ${tag}" >> "${GITHUB_OUTPUT}"
 
       - name: Download artifacts
         uses: actions/download-artifact@v4

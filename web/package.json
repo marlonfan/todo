@@ -6,7 +6,6 @@
   "scripts": {
     "dev": "vite",
     "build": "npm run lint && npm test && vite build",
-    "build:desktop": "npm run lint && npm test && vite build --base=./",
     "preview": "vite preview",
     "test": "node --test",
     "test:ui": "node ./scripts/runPlaywrightWithCleanup.mjs",

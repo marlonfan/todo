@@ -8,14 +8,11 @@ import {
   CalendarClock,
   Cloud,
   Copy,
-  Download,
   Eye,
   EyeOff,
   KeyRound,
   MonitorCog,
-  Power,
   Shield,
-  Sparkles,
   UserCircle,
   X,
 } from 'lucide-react';
@@ -37,14 +34,6 @@ import {
   toAIConfigPayload,
 } from '../utils/aiConfig';
 import { getShowCategoryEmoji, setShowCategoryEmoji, getShowChineseHolidays, setShowChineseHolidays } from '../utils/uiPrefs';
-import { getStartupStatus, setStartupEnabled } from '../platform/startup';
-import {
-  checkForDesktopUpdates,
-  getDesktopUpdateStatus,
-  installDesktopUpdate,
-  isDesktopUpdateRuntimeAvailable,
-  onDesktopUpdateStatus,
-} from '../platform/desktopUpdates';
 import NotificationSettings from './NotificationSettings';
 import PWAInstallCard from './PWAInstallCard';
 import { useConfirmDialog } from './ui/useConfirmDialog';
@@ -186,28 +175,6 @@ function Settings({ modal = false, onClose, user: currentUser, setUser }) {
   const [syncBusy, setSyncBusy] = useState(false);
   const [syncStatus, setSyncStatus] = useState({ pendingCount: 0, lastPullAt: '', lastError: '' });
   const [syncIntervalSeconds, setSyncIntervalSeconds] = useState(getConfiguredSyncIntervalSeconds());
-  const [startupStatus, setStartupStatus] = useState({
-    supported: false,
-    enabled: false,
-    registered: false,
-    platform: '',
-    packaged: false,
-    status: 'unknown',
-  });
-  const [startupBusy, setStartupBusy] = useState(false);
-  const [desktopUpdateStatus, setDesktopUpdateStatus] = useState({
-    supported: false,
-    currentVersion: '',
-    status: 'unavailable',
-    checking: false,
-    downloading: false,
-    downloaded: false,
-    available: false,
-    version: '',
-    error: '',
-    progress: null,
-  });
-  const [desktopUpdateBusy, setDesktopUpdateBusy] = useState(false);
   const [aiConfig, setAIConfig] = useState(() => readAIConfig());
   const [aiConfigBusy, setAIConfigBusy] = useState(false);
   const [showAIKey, setShowAIKey] = useState(false);
@@ -294,53 +261,6 @@ function Settings({ modal = false, onClose, user: currentUser, setUser }) {
       clearInterval(timer);
     };
   }, [activeTab]);
-
-  useEffect(() => {
-    if (activeTab !== 'general') return undefined;
-    let active = true;
-
-    getStartupStatus()
-      .then((status) => {
-        if (!active) return;
-        setStartupStatus(status || {});
-      })
-      .catch(() => {
-        if (!active) return;
-        setStartupStatus({
-          supported: false,
-          enabled: false,
-          registered: false,
-          platform: '',
-          packaged: false,
-          status: 'error',
-        });
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [activeTab]);
-
-  useEffect(() => {
-    if (activeTab !== 'general' || !isDesktopUpdateRuntimeAvailable()) return undefined;
-    let active = true;
-    const applyStatus = (status) => {
-      if (!active) return;
-      setDesktopUpdateStatus(status || {});
-    };
-
-    getDesktopUpdateStatus()
-      .then(applyStatus)
-      .catch(() => {
-        applyStatus({ supported: false, status: 'error', error: t('settings.desktopUpdateCheckFailed') });
-      });
-
-    const unsubscribe = onDesktopUpdateStatus(applyStatus);
-    return () => {
-      active = false;
-      unsubscribe();
-    };
-  }, [activeTab, t]);
 
   useEffect(() => {
     let active = true;
@@ -630,58 +550,6 @@ function Settings({ modal = false, onClose, user: currentUser, setUser }) {
   const handleShowChineseHolidaysToggle = (enabled) => {
     setShowChineseHolidaysState(enabled);
     setShowChineseHolidays(enabled);
-  };
-
-  const handleStartupToggle = async (enabled) => {
-    const previous = startupStatus;
-    setStartupBusy(true);
-    setStartupStatus((prev) => ({ ...prev, enabled, registered: enabled }));
-    setSaveToast(null);
-    try {
-      const status = await setStartupEnabled(enabled);
-      setStartupStatus(status || {});
-      showToast('success', enabled ? t('settings.startupEnabled') : t('settings.startupDisabled'));
-    } catch (err) {
-      setStartupStatus(previous);
-      showToast('error', err?.message || t('settings.startupFailed'));
-    } finally {
-      setStartupBusy(false);
-    }
-  };
-
-  const handleDesktopUpdateCheck = async () => {
-    setDesktopUpdateBusy(true);
-    try {
-      const status = await checkForDesktopUpdates();
-      setDesktopUpdateStatus(status || {});
-      if (status?.downloaded) {
-        showToast('success', t('settings.desktopUpdateReady'));
-      } else if (status?.available) {
-        showToast('success', t('settings.desktopUpdateDownloading'));
-      } else {
-        showToast('success', t('settings.desktopUpdateNone'));
-      }
-    } catch (err) {
-      showToast('error', err?.message || t('settings.desktopUpdateCheckFailed'));
-    } finally {
-      setDesktopUpdateBusy(false);
-    }
-  };
-
-  const handleDesktopUpdateInstall = async () => {
-    setDesktopUpdateBusy(true);
-    try {
-      await installDesktopUpdate();
-    } catch (err) {
-      setDesktopUpdateBusy(false);
-      showToast('error', err?.message || t('settings.desktopUpdateInstallFailed'));
-    }
-  };
-
-  const formatUpdateProgress = (progress) => {
-    const percent = Number(progress?.percent || 0);
-    if (!Number.isFinite(percent) || percent <= 0) return '';
-    return `${Math.round(percent)}%`;
   };
 
   const handleMobileDefaultTabChange = async (nextValue) => {
@@ -1274,110 +1142,6 @@ function Settings({ modal = false, onClose, user: currentUser, setUser }) {
 
               <div className="space-y-6">
                 <PWAInstallCard />
-
-                <div className="md-card p-4">
-                  <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex min-w-0 gap-3">
-                      <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
-                        <Power className="h-4 w-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-sm font-semibold text-foreground">{t('settings.startupLaunch')}</div>
-                        <p className="mt-1 text-sm leading-5 text-muted-foreground">
-                          {startupStatus.supported
-                            ? t('settings.startupLaunchHint')
-                            : t('settings.startupLaunchUnavailable')}
-                        </p>
-                        {startupStatus.status === 'requires-approval' && (
-                          <p className="mt-1 text-xs font-medium text-[hsl(var(--warning-foreground))]">
-                            {t('settings.startupRequiresApproval')}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={Boolean(startupStatus.enabled)}
-                      disabled={!startupStatus.supported || startupBusy}
-                      onClick={() => handleStartupToggle(!startupStatus.enabled)}
-                      className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border border-transparent transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 ${
-                        startupStatus.enabled ? 'bg-primary' : 'bg-muted'
-                      }`}
-                    >
-                      <span
-                        className={`inline-block h-5 w-5 translate-y-[1px] rounded-full bg-card shadow-sm transition-transform ${
-                          startupStatus.enabled ? 'translate-x-5' : 'translate-x-[1px]'
-                        }`}
-                      />
-                    </button>
-                  </div>
-                </div>
-
-                {isDesktopUpdateRuntimeAvailable() && (
-                  <div className="md-card p-4">
-                    <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                      <div className="flex min-w-0 gap-3">
-                        <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
-                          <Download className="h-4 w-4" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="text-sm font-semibold text-foreground">{t('settings.desktopUpdateTitle')}</div>
-                          <p className="mt-1 text-sm leading-5 text-muted-foreground">
-                            {desktopUpdateStatus.supported
-                              ? t('settings.desktopUpdateHint', { version: desktopUpdateStatus.currentVersion || '-' })
-                              : t('settings.desktopUpdateUnavailable')}
-                          </p>
-                          {desktopUpdateStatus.version && (
-                            <p className="mt-1 text-xs font-medium text-primary">
-                              {t('settings.desktopUpdateNewVersion', { version: desktopUpdateStatus.version })}
-                            </p>
-                          )}
-                          {desktopUpdateStatus.downloading && (
-                            <p className="mt-1 text-xs font-medium text-primary">
-                              {t('settings.desktopUpdateDownloading')} {formatUpdateProgress(desktopUpdateStatus.progress)}
-                            </p>
-                          )}
-                          {desktopUpdateStatus.downloaded && (
-                            <p className="mt-1 text-xs font-medium text-[hsl(var(--success-ink))]">
-                              {t('settings.desktopUpdateReady')}
-                            </p>
-                          )}
-                          {desktopUpdateStatus.error && (
-                            <p className="mt-1 text-xs font-medium text-[hsl(var(--accent-danger))]">
-                              {desktopUpdateStatus.error}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                      <div className="flex shrink-0 gap-2">
-                        {desktopUpdateStatus.downloaded ? (
-                          <button
-                            type="button"
-                            onClick={handleDesktopUpdateInstall}
-                            disabled={desktopUpdateBusy}
-                            className="btn-primary inline-flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-60"
-                          >
-                            <Sparkles className="h-4 w-4" />
-                            {t('settings.desktopUpdateRestart')}
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={handleDesktopUpdateCheck}
-                            disabled={!desktopUpdateStatus.supported || desktopUpdateStatus.checking || desktopUpdateStatus.downloading || desktopUpdateBusy}
-                            className="btn-secondary inline-flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-60"
-                          >
-                            <Download className="h-4 w-4" />
-                            {desktopUpdateStatus.checking
-                              ? t('settings.desktopUpdateChecking')
-                              : t('settings.desktopUpdateCheck')}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                )}
 
                 {/* Language */}
                 <div>

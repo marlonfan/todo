@@ -48,15 +48,9 @@ import {
 } from '../state/syncFailureCenter';
 import { logTimeDebug } from '../utils/time';
 import useCalendarCacheStore from '../stores/calendarCacheStore';
-import {
-  scheduleLocalNotificationRefresh,
-  startLocalNotificationScheduler,
-  stopLocalNotificationScheduler,
-  clearLocalNotificationsForLogout,
-} from '../platform/localNotifications';
 
 // --- Platform abstraction layer ---
-// Electron (or any other shell) can override before the app boots via window.__todoPlatform:
+// Hosts can override before boot via window.__todoPlatform:
 //   window.__todoPlatform = { setInterval, onOnline, onVisibilityChange, isVisible }
 //
 // setInterval(fn, ms)       → returns a cancel function () => void
@@ -955,9 +949,6 @@ async function runSyncCycle(options = {}) {
       }, 0);
     }
   }
-  if (hasToken()) {
-    scheduleLocalNotificationRefresh({ reason: 'sync-cycle-finished' });
-  }
 }
 
 export function scheduleSync(options = {}) {
@@ -993,7 +984,6 @@ export async function enqueueTaskOperation(op, options = {}) {
     if (schedule) {
       scheduleSync();
     }
-    scheduleLocalNotificationRefresh({ reason: 'task-mutation-coalesced' });
     return;
   }
 
@@ -1009,7 +999,6 @@ export async function enqueueTaskOperation(op, options = {}) {
     if (schedule) {
       scheduleSync();
     }
-    scheduleLocalNotificationRefresh({ reason: 'task-mutation-dropped' });
     return;
   }
 
@@ -1023,7 +1012,6 @@ export async function enqueueTaskOperation(op, options = {}) {
   if (schedule) {
     scheduleSync();
   }
-  scheduleLocalNotificationRefresh({ reason: 'task-mutation-enqueued' });
 }
 
 export async function forceManualSync() {
@@ -1066,7 +1054,6 @@ export function initializeSyncEngine(queryClient) {
       startLongPollLoop();
     });
   });
-  startLocalNotificationScheduler();
 
   const onOnline = () => {
     if (!isAutoSyncEnabled()) return;
@@ -1103,14 +1090,12 @@ export function stopSyncEngine() {
   initialized = false;
   rerunRequested = false;
   queryClientRef = null;
-  stopLocalNotificationScheduler();
 }
 
 export async function clearAuthenticatedLocalState(queryClient = queryClientRef) {
   cancelPendingAPIRequests();
   stopSyncEngine();
   await clearTaskDraftRecovery();
-  await clearLocalNotificationsForLogout();
   await waitForIdle().catch(() => {});
   await safeLocalCall(() => clearAllLocalData(), null, 'clearAllLocalData:logout');
   inFlightOutboxOpIDs.clear();

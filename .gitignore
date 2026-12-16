@@ -60,7 +60,3 @@ artifacts/
 # Config (keep example)
 config.yaml
 !config.yaml.example
-
-# Electron
-electron/node_modules/
-electron/dist/
