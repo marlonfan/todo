@@ -143,16 +143,16 @@ func descriptionEditor(cx *core.Scope, p descriptionEditorProps) core.Node {
 	// text so the page scrolls as one, as a multiline field does.
 	height := func() core.Points {
 		rev.Get()
-		size := session.State().Doc.Content.Size
-		if size <= 2 {
+		doc := session.State().Doc
+		if doc.Content.Size <= 2 {
 			return descEditorMinHeight
 		}
 		top := ref.PageBounds(1)
-		end := ref.PageBounds(size - 1)
-		if top.Size.Height <= 0 || end.Size.Height <= 0 {
+		bottom, ok := descriptionBottom(doc, ref)
+		if top.Size.Height <= 0 || !ok {
 			return descEditorMinHeight
 		}
-		h := end.Origin.Y + end.Size.Height - top.Origin.Y + 2*descEditorPadY + 28
+		h := bottom - top.Origin.Y + 2*descEditorPadY + 28
 		return max(descEditorMinHeight, h)
 	}
 
@@ -212,4 +212,46 @@ func descriptionEditor(cx *core.Scope, p descriptionEditorProps) core.Node {
 			},
 		},
 	}
+}
+
+// descriptionBottom is the lowest line of the document's last block in the
+// surface. The end of the document is no caret place when it closes a list,
+// a quote or a table, so the lines of every text block and leaf inside the
+// last block are measured instead: the lowest of a table's last row may be
+// in any of its cells.
+func descriptionBottom(doc *richeditor.Node, ref *richeditor.Ref) (core.Points, bool) {
+	last := doc.Content.LastChild()
+	if last == nil {
+		return 0, false
+	}
+	start := doc.Content.Size - last.NodeSize()
+	var bottom core.Points
+	found := false
+	measure := func(pos int) {
+		b := ref.PageBounds(pos)
+		if b.Size.Height > 0 {
+			bottom = max(bottom, b.Origin.Y+b.Size.Height)
+			found = true
+		}
+	}
+	if last.IsTextblock() || last.IsLeaf() {
+		measure(doc.Content.Size - 1)
+		if !found {
+			measure(start)
+		}
+		return bottom, found
+	}
+	last.Descendants(func(node *richeditor.Node, pos int, _ *richeditor.Node, _ int) bool {
+		at := start + 1 + pos
+		switch {
+		case node.IsTextblock():
+			measure(at + node.NodeSize() - 1)
+			return false
+		case node.IsLeaf() && node.IsBlock():
+			measure(at)
+			return false
+		}
+		return true
+	})
+	return bottom, found
 }
