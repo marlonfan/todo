@@ -31,6 +31,7 @@ func avatarImage(bitmap *ui.Bitmap) ui.ImageSource {
 
 func (a *App) view(c *ui.Context) {
 	defer a.observeDetailAutosave(c)
+	a.settleSearch()
 	applyAppTheme(c)
 	a.flushPendingToasts(c)
 	a.calendarDragging = false
@@ -440,11 +441,7 @@ func (a *App) header(c *ui.Context) {
 				headerIconButton(c, "恢复默认排序", lucide.RotateCcw()).OnClick(func() { a.resetManualOrder(a.page) })
 			}
 			if !isHistoryPage(a.page) {
-				searchLabel := "搜索任务"
-				if a.search.Return {
-					searchLabel = "返回搜索"
-				}
-				headerIconButton(c, searchLabel, lucide.Search()).OnClick(a.openTaskSearch)
+				headerIconButton(c, "搜索任务", lucide.Search()).OnClick(a.openTaskSearch)
 			}
 			headerIconButton(c, "命令面板", lucide.Command()).OnClick(a.openCommandPalette)
 			headerIconButton(c, "＋ 新建任务", lucide.Plus()).OnClick(a.newTask)

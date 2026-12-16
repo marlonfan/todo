@@ -45,7 +45,14 @@ func TestQuickCaptureEscapeAndDetailTransferProtectDraft(t *testing.T) {
 	if !a.editing || a.draft.Title != "待确认的快捷草稿" || a.draft.Priority != "高" || !a.draft.Categories[7] || !a.taskDraftDirty() {
 		t.Fatal("detail transfer lost capture state", a.draft)
 	}
+	// Another task list keeps the draft open beside it.
 	a.changePage("today")
+	tt.Frame()
+	if !a.editing || a.draft.Title != "待确认的快捷草稿" || a.discardedDraft != nil {
+		t.Fatal("switching task lists dropped the draft", a.draft)
+	}
+	// Leaving the task lists discards a brand-new draft with an undo offer.
+	a.changePage("calendar")
 	tt.Frame()
 	if a.editing || a.discardedDraft == nil {
 		t.Fatal("brand-new transferred draft should discard directly with undo offer")
@@ -90,8 +97,12 @@ func TestSearchPanelKeyboardScopeAndProtectedSelection(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyEnter)
-	if a.search.Open || !a.search.Return || !a.taskDiscardConfirm || a.draft.Description != "尚未保存" {
-		t.Fatal("search selection lost draft or return path")
+	if a.search.Open || !a.taskDiscardConfirm || a.draft.Description != "尚未保存" {
+		t.Fatal("search selection lost the draft")
+	}
+	tt.Frame()
+	if a.query != "" {
+		t.Fatalf("closing search kept its query %q", a.query)
 	}
 	if err := tt.Click("放弃并切换"); err != nil {
 		t.Fatal(err)
@@ -102,11 +113,15 @@ func TestSearchPanelKeyboardScopeAndProtectedSelection(t *testing.T) {
 	}
 	a.openTaskSearch()
 	tt.Frame()
+	a.query = "共同关键词"
+	tt.Frame()
 	tt.Key(0, ui.KeyEscape)
-	if a.search.Open || a.query != "共同关键词" {
-		t.Fatal("Esc did not close and retain query")
+	if a.search.Open || a.query != "" {
+		t.Fatalf("Esc did not close search and clear its query: %q", a.query)
 	}
 	a.openTaskSearch()
+	tt.Frame()
+	a.query = "共同关键词"
 	tt.Frame()
 	if err := tt.Click("清除搜索"); err != nil {
 		t.Fatal(err)

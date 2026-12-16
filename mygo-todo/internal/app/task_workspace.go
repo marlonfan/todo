@@ -129,26 +129,39 @@ func (a *App) changePage(page string) {
 	if page == a.page {
 		return
 	}
+	// Moving between task lists keeps the open task, draft and all: the
+	// detail shows beside every list, so only the list changes. Its row is
+	// scrolled to on the new list when it is there.
+	if isTaskWorkspacePage(a.page) && isTaskWorkspacePage(page) && (a.editing || a.selectedOccurrence != nil) {
+		a.showPage(page)
+		a.revealedHighlightKey = ""
+		return
+	}
 	a.requestTaskTransition(func() {
-		a.sidebarOverlay = false
-		a.quick.Open = false
-		a.quick.Meta = ""
 		a.highlightedTaskKey = ""
-		a.highlightPending = nil
-		a.taskListScroll = ui.ScrollState{}
-		a.page = page
-		a.query = ""
-		a.search = taskSearchState{}
-		a.list = ui.ListState{}
-		switch page {
-		case "calendar":
-			a.loadCalendar()
-		case "caldav":
-			a.loadCaldav()
-		case "notify":
-			a.loadNotify()
-		case "ai":
-			a.loadAI()
-		}
+		a.showPage(page)
 	})
+}
+
+// showPage switches the list shown, leaving the task selection alone.
+func (a *App) showPage(page string) {
+	a.sidebarOverlay = false
+	a.quick.Open = false
+	a.quick.Meta = ""
+	a.highlightPending = nil
+	a.taskListScroll = ui.ScrollState{}
+	a.page = page
+	a.query = ""
+	a.search = taskSearchState{}
+	a.list = ui.ListState{}
+	switch page {
+	case "calendar":
+		a.loadCalendar()
+	case "caldav":
+		a.loadCaldav()
+	case "notify":
+		a.loadNotify()
+	case "ai":
+		a.loadAI()
+	}
 }

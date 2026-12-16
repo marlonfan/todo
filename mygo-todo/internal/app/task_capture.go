@@ -23,9 +23,17 @@ type quickAddState struct {
 }
 
 type taskSearchState struct {
-	Open, Return bool
-	Index        int
-	Input        ui.Handle
+	Open  bool
+	Index int
+	Input ui.Handle
+	// shown is whether the panel was open in the last frame, so its query is
+	// cleared once it closes, however it closed: each search starts empty and
+	// the list goes back to every task.
+	shown bool
+	// revealed is the result last scrolled into view, -1 for none: the
+	// chosen result scrolls into view when it changes, not in every frame,
+	// which would keep the results from being scrolled.
+	revealed int
 }
 
 func (a *App) quickDraftDirty() bool {
@@ -332,14 +340,14 @@ func (a *App) openTaskSearch() {
 			a.page = "all"
 			a.query = ""
 			a.search.Open = true
-			a.search.Return = false
+			a.search.revealed = -1
 			a.syncSearchSelection()
 			a.search.Input.Focus()
 		})
 		return
 	}
 	a.search.Open = true
-	a.search.Return = false
+	a.search.revealed = -1
 	a.syncSearchSelection()
 	a.search.Input.Focus()
 }
@@ -350,13 +358,24 @@ func (a *App) searchResults() []api.Task {
 }
 
 func (a *App) openSearchResult(task api.Task) {
-	a.search.Open, a.search.Return = false, true
+	a.search.Open = false
 	a.highlightedTaskKey = taskRowKey(task)
 	a.highlightPending = nil
 	a.openTask(task)
 	if a.selectedTaskID == task.ID || (a.selectedOccurrence != nil && taskRowKey(*a.selectedOccurrence) == taskRowKey(task)) {
 		a.revealTaskID = task.ID
 	}
+}
+
+// settleSearch clears the query of a search panel that closed since the
+// last frame. The view runs it before drawing the list, which the query
+// filters.
+func (a *App) settleSearch() {
+	if a.search.shown && !a.search.Open {
+		a.query = ""
+		a.search.Index = 0
+	}
+	a.search.shown = a.search.Open
 }
 
 func (a *App) taskSearchPanel(c *ui.Context) {
@@ -409,8 +428,9 @@ func (a *App) taskSearchPanel(c *ui.Context) {
 				}
 				for i, task := range results {
 					row := ui.Box(c.Key(a.stableTaskKey(task))).Shrink(0)
-					if i == a.search.Index {
+					if i == a.search.Index && a.search.revealed != i {
 						row.ScrollIntoView()
+						a.search.revealed = i
 					}
 					row.Children(func() {
 						a.taskListItemWithOpen(c, task, time.Now(), "搜索结果 "+task.Title, i == a.search.Index, func() { a.openSearchResult(task) })
