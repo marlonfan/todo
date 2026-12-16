@@ -171,9 +171,14 @@ type App struct {
 	discardedDraft     *Draft
 	palette            commandPaletteState
 	highlightedTaskKey string
-	highlightOpenAt    time.Time
-	highlightPending   *api.Task
-	manualOrderRev     uint64
+	// revealedHighlightKey is the highlighted row the list last scrolled
+	// into view. A row is scrolled into view once, when it becomes the
+	// highlight: doing it in every frame would pin the list there and keep
+	// the user from scrolling away while a task is open.
+	revealedHighlightKey string
+	highlightOpenAt      time.Time
+	highlightPending     *api.Task
+	manualOrderRev       uint64
 }
 
 func New(store storage.Store) *App {

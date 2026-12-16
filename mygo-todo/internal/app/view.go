@@ -785,6 +785,15 @@ func (a *App) taskListPane(c *ui.Context) {
 	rowControlOwnsKeys := false
 	var listContainer ui.Element
 	var scrollTaskIntoView func(idx int)
+	// The highlighted row scrolls into view in the first frame it is on the
+	// list, and only then (see revealedHighlightKey).
+	revealKey := ""
+	if a.highlightedTaskKey != a.revealedHighlightKey {
+		revealKey = a.highlightedTaskKey
+		if revealKey == "" {
+			a.revealedHighlightKey = ""
+		}
+	}
 
 	if isHistoryPage(a.page) {
 		displayRows, taskToRow := a.cachedGroupedHistoryRows(tasks, a.historyFilter.Basis, now)
@@ -827,8 +836,9 @@ func (a *App) taskListPane(c *ui.Context) {
 							continue
 						}
 						wrap := ui.Box(c.Key(a.stableTaskKey(item.task))).FillWidth().Transition(motionRowLifecycle())
-						if a.highlightedTaskKey == taskRowKey(item.task) {
+						if revealKey != "" && revealKey == taskRowKey(item.task) {
 							wrap.ScrollIntoView()
+							a.revealedHighlightKey = revealKey
 						}
 						wrap.Children(func() {
 							rowControlOwnsKeys = a.taskListItem(c, item.task, now) || rowControlOwnsKeys
@@ -885,7 +895,10 @@ func (a *App) taskListPane(c *ui.Context) {
 					for i := range tasks {
 						task := tasks[i]
 						wrap := ui.Box(c.Key(a.stableTaskKey(task))).FillWidth().Transition(motionRowLifecycle())
-						if (revealID != 0 && task.ID == revealID) || a.highlightedTaskKey == taskRowKey(task) {
+						if revealKey != "" && revealKey == taskRowKey(task) {
+							a.revealedHighlightKey = revealKey
+							wrap.ScrollIntoView()
+						} else if revealID != 0 && task.ID == revealID {
 							wrap.ScrollIntoView()
 						}
 						wrap.Children(func() {
