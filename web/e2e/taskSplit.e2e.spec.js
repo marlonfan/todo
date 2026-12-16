@@ -34,7 +34,7 @@ test('task split: default, drag, persistence, keyboard and narrow-screen layout'
   await page.setViewportSize({ width: 375, height: 812 });
   await expect(separator).toBeHidden();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await page.getByTestId('task-new-button').click();
+  await page.getByTestId('mobile-dock-add').click();
   await expect(page.getByTestId('task-modal-title-input')).toBeVisible();
 });
 
