@@ -2,7 +2,7 @@
   "name": "Todo",
   "slug": "mygo-todo",
   "identifier": "life.marlon.todo.native",
-  "version": "0.1.41",
+  "version": "0.1.42",
   "publisher": "Marlon",
   "icon": "resources/icon.png",
   "out": "build",

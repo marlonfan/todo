@@ -1,7 +1,7 @@
 name: Todo
 id: life.marlon.todo.nsgo
-version: 0.3.7
-build_number: 19
+version: 0.3.8
+build_number: 20
 
 icon:
   png: assets/Icon.png
